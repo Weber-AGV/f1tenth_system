@@ -171,6 +171,12 @@ html.deck {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* on every element, not only the root: nothing may turn selection back on */
+html.deck *:not(input):not(textarea) {
+  user-select: none;
+  -moz-user-select: none;
+}
+
 html.deck img,
 html.deck canvas {
   -webkit-user-drag: none;

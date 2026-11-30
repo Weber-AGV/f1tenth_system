@@ -19,13 +19,13 @@
      after an update: change it (the same in all of them) when these change. -->
 <!-- One stylesheet per area of the page, loaded in this order (later
      files may override earlier ones). css/README.md says what is where. -->
-<link rel="stylesheet" href="css/base.css?v=20261109g">      <!-- colours, reset, icons, shared buttons -->
+<link rel="stylesheet" href="css/base.css?v=20261109h">      <!-- colours, reset, icons, shared buttons -->
 <link rel="stylesheet" href="css/topbar.css?v=20261109f">    <!-- top bar, emergency stop, status banner, tabs, footer -->
 <link rel="stylesheet" href="css/overview.css?v=20261109f">  <!-- Overview tab, the LiDAR card and its radar panel -->
 <link rel="stylesheet" href="css/drive.css?v=20261109f">     <!-- the Drive tab's own cards and the unlock dialogs -->
-<link rel="stylesheet" href="css/advanced.css?v=20261109f">  <!-- Advanced tab -->
+<link rel="stylesheet" href="css/advanced.css?v=20261118b">  <!-- Advanced tab -->
 <link rel="stylesheet" href="css/controller.css?v=20261109f"> <!-- Controller tab: the PS4 controller, live -->
-<link rel="stylesheet" href="css/cockpit.css?v=20261109g">   <!-- the driving view: Drive tab and full screen -->
+<link rel="stylesheet" href="css/cockpit.css?v=20261109i">   <!-- the driving view: Drive tab and full screen -->
 </head>
 
 <body>
@@ -211,6 +211,8 @@
     </button>
     <button class="tab" role="tab" id="tabController"
             data-tab="controller" aria-selected="false">Controller</button>
+    <button class="tab" role="tab" id="tabLidar"
+            data-tab="lidar" aria-selected="false">LiDAR</button>
     <button class="tab" role="tab" id="tabAdvanced"
             data-tab="advanced" aria-selected="false">
       Advanced
@@ -402,7 +404,8 @@
       </div>
     </div>
 
-    <div class="live-card lidar-card" data-view="lines">
+    <div id="lidarHome" class="lidar-home">
+    <div class="live-card lidar-card" id="lidarCard" data-view="lines">
       <h2>
         <span>LiDAR</span>
         <span class="live-tag" id="lidarTag">waiting</span>
@@ -565,6 +568,7 @@
         </div>
       </details>
 
+    </div>
     </div>
 
   </section>
@@ -931,6 +935,71 @@
   <!-- ==========================================================
        ADVANCED — start with what needs attention, then the detail
   =========================================================== -->
+  <!-- ==========================================================
+       LIDAR - the Overview's LiDAR card moves in here (main.js showTab),
+       with the sensor's own details beside it (js/lidar-tab.js)
+  =========================================================== -->
+  <div class="tab-panel" id="panelLidar" role="tabpanel" hidden>
+
+    <div class="lidar-tab-grid">
+
+      <div id="lidarSlot" class="lidar-slot"></div>
+
+      <div class="lidar-side">
+
+        <div class="advanced-card">
+          <h3>
+            <span>Sensor health</span>
+            <span class="h3-note" id="ltHealthNote">waiting</span>
+          </h3>
+          <div class="card-body">
+            <div class="lt-health" id="ltHealth">Waiting for the LiDAR.</div>
+            <ul class="lt-list" id="ltChecks"></ul>
+          </div>
+        </div>
+
+        <div class="advanced-card">
+          <h3>
+            <span>Scan settings</span>
+            <span class="h3-note">from the latest /scan</span>
+          </h3>
+          <div class="card-intro">
+            What the sensor reports about itself. These are set by the
+            driver (<span class="mono">sensors.yaml</span> on the car), not here.
+          </div>
+          <table class="raw-table">
+            <tbody id="ltSettings"></tbody>
+          </table>
+        </div>
+
+        <div class="advanced-card">
+          <h3>
+            <span>Live readings</span>
+            <span class="h3-note" id="ltAge"></span>
+          </h3>
+          <table class="raw-table">
+            <tbody id="ltLive"></tbody>
+          </table>
+        </div>
+
+        <div class="advanced-card">
+          <h3>
+            <span>Driver diagnostics</span>
+            <span class="h3-note">urg_node on /diagnostics</span>
+          </h3>
+          <div class="scroll" data-empty="The LiDAR driver has not reported anything yet.">
+            <table class="raw-table">
+              <thead><tr><th>Name</th><th>Level</th><th>Message</th></tr></thead>
+              <tbody id="ltDiagRows"></tbody>
+            </table>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+  </div>
+
   <div class="tab-panel" id="panelAdvanced" role="tabpanel" hidden>
 
     <section class="attention" id="attention">
@@ -1870,7 +1939,7 @@
                 <strong>Hold R1 to run</strong>
                 <span id="autoR1Sub">Hold R1 on the controller for half a second to start; let go to stop.</span>
               </span>
-              <input type="checkbox" id="autoR1" role="switch">
+              <input type="checkbox" id="autoR1" role="switch" checked>
             </label>
 
             <label class="cockpit-switch auto-switch">
@@ -2131,20 +2200,21 @@
 <script src="js/status-panels.js?v=20261109f"></script>
 <script src="js/advanced-panels.js?v=20261109f"></script>
 <script src="js/system-tiles.js?v=20261109f"></script>
-<script src="js/metrics.js?v=20261109f"></script>
+<script src="js/metrics.js?v=20261118c"></script>
 <script src="js/camera.js?v=20261109f"></script>
 <script src="js/checks.js?v=20261109f"></script>
 <script src="js/lidar-select.js?v=20261109f"></script>
 <script src="js/estop.js?v=20261109f"></script>
 <script src="js/controller.js?v=20261109f"></script>
 <script src="js/avoid.js?v=20261109f"></script>
-<script src="js/drive.js?v=20261109f"></script>
+<script src="js/drive.js?v=20261118d"></script>
 <script src="js/controller-speed.js?v=20261109f"></script>
-<script src="js/cockpit.js?v=20261109g"></script>
-<script src="js/radar.js?v=20261109f"></script>
-<script src="js/main.js?v=20261109f"></script>
+<script src="js/cockpit.js?v=20261109h"></script>
+<script src="js/radar.js?v=20261118c"></script>
+<script src="js/lidar-tab.js?v=20261118c"></script>
+<script src="js/main.js?v=20261118a"></script>
 <!-- after main.js: reads isDeck -->
-<script src="js/deck.js?v=20261109h"></script>
+<script src="js/deck.js?v=20261118x"></script>
 
 </body>
 </html>
