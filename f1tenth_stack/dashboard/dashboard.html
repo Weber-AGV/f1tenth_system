@@ -24,7 +24,7 @@
 <link rel="stylesheet" href="css/overview.css?v=20261109f">  <!-- Overview tab, the LiDAR card and its radar panel -->
 <link rel="stylesheet" href="css/drive.css?v=20261109f">     <!-- the Drive tab's own cards and the unlock dialogs -->
 <link rel="stylesheet" href="css/advanced.css?v=20261118b">  <!-- Advanced tab -->
-<link rel="stylesheet" href="css/controller.css?v=20261109f"> <!-- Controller tab: the PS4 controller, live -->
+<link rel="stylesheet" href="css/controller.css?v=20261130a"> <!-- Controller tab: the PS4 controller, live -->
 <link rel="stylesheet" href="css/cockpit.css?v=20261109i">   <!-- the driving view: Drive tab and full screen -->
 </head>
 
@@ -1567,7 +1567,7 @@
               aria-expanded="false" aria-controls="cockpitSettings" title="Layout and display settings"><i data-icon="sliders"></i><span class="btn-lbl"> Settings</span></button>
       <!-- on the Drive tab: make this view cover the whole screen -->
       <button class="top-btn cockpit-full-btn" id="cockpitGoFull" type="button"
-              title="Full screen (Esc to leave)"><i data-icon="maximize"></i><span class="btn-lbl"> Full screen</span></button>
+              title="Full screen (F, Esc to leave)"><i data-icon="maximize"></i><span class="btn-lbl"> Full screen</span></button>
       <button class="top-btn cockpit-exit-btn" id="cockpitClose" type="button" title="Leave full screen (Esc) - disarms"><i data-icon="x"></i> Exit</button>
       <!-- Steam Deck only: closes the dashboard itself (main.js) -->
       <button class="top-btn" type="button" data-quit hidden
@@ -1616,7 +1616,7 @@
     <div class="cspeed-side" role="group" aria-label="PS4 controller top speed" data-cspeed-bar>
       <button class="cspeed-side-open" type="button" data-cspeed-chip
               aria-expanded="false" aria-controls="cspeedPop" title="Open the slider">
-        <span class="cspeed-side-label"><i data-icon="gamepad"></i> PS4 top speed</span>
+        <span class="cspeed-side-label"><i data-icon="gamepad"></i> PS4 top&nbsp;speed</span>
         <strong data-cspeed-value>--</strong>
       </button>
       <div class="cspeed-side-steps">
@@ -1635,7 +1635,7 @@
     </div>
     <button class="top-btn rail-btn" type="button" data-record="short"></button>
     <button class="top-btn rail-btn" id="railSettings" type="button" aria-controls="cockpitSettings" title="Settings"><i data-icon="sliders"></i><span>Settings</span></button>
-    <button class="top-btn rail-btn" id="railGoFull" type="button" title="Full screen (Esc to leave)"><i data-icon="maximize"></i><span>Full screen</span></button>
+    <button class="top-btn rail-btn" id="railGoFull" type="button" title="Full screen (F, Esc to leave)"><i data-icon="maximize"></i><span>Full screen</span></button>
     <button class="top-btn rail-btn" id="railExit" type="button" title="Leave full screen (Esc) - disarms"><i data-icon="x"></i><span>Exit</span></button>
     <button class="top-btn rail-btn" id="railShow" type="button" title="Bring the top bar back"><i data-icon="chevronDown"></i><span>Show bar</span></button>
 
@@ -1931,7 +1931,7 @@
                 <strong>Full speed</strong>
                 <span id="autoFullText">Your Max speed. Off: set it with the slider.</span>
               </span>
-              <input type="checkbox" id="autoFull" role="switch" checked>
+              <input type="checkbox" id="autoFull" role="switch">
             </label>
 
             <label class="cockpit-switch auto-switch">
@@ -1971,8 +1971,8 @@
 
             <label class="slider-row" id="autoSpeedRow">
               <span>Speed</span>
-              <input type="range" id="autoSpeed" min="-3" max="3" step="0.05" value="0.2">
-              <strong id="autoSpeedValue">0.20 m/s</strong>
+              <input type="range" id="autoSpeed" min="-3" max="3" step="0.05" value="0.4">
+              <strong id="autoSpeedValue">0.40 m/s</strong>
             </label>
 
             <label class="slider-row">
@@ -2191,7 +2191,7 @@
   })();
 </script>
 
-<script src="js/config.js?v=20261109f"></script>
+<script src="js/config.js?v=20261130a"></script>
 <script src="js/icons.js?v=20261109f"></script>
 <script src="js/helpers.js?v=20261109f"></script>
 <script src="js/connection.js?v=20261109f"></script>
@@ -2207,11 +2207,11 @@
 <script src="js/estop.js?v=20261109f"></script>
 <script src="js/controller.js?v=20261109f"></script>
 <script src="js/avoid.js?v=20261109f"></script>
-<script src="js/drive.js?v=20261118d"></script>
+<script src="js/drive.js?v=20261130a"></script>
 <script src="js/controller-speed.js?v=20261109f"></script>
-<script src="js/cockpit.js?v=20261109h"></script>
-<script src="js/radar.js?v=20261118c"></script>
-<script src="js/lidar-tab.js?v=20261118c"></script>
+<script src="js/cockpit.js?v=20261130a"></script>
+<script src="js/radar.js?v=20261130a"></script>
+<script src="js/lidar-tab.js?v=20261130a"></script>
 <script src="js/main.js?v=20261118a"></script>
 <!-- after main.js: reads isDeck -->
 <script src="js/deck.js?v=20261118x"></script>

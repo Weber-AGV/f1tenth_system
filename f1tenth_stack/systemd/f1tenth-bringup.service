@@ -1,0 +1,48 @@
+# Optional: start bringup at boot, for demos and other times nobody opens
+# a terminal. Installed on every car but OFF until turned on.
+#
+# Set up once per car (no sudo). A copy, not `systemctl --user link`:
+# `disable` deletes a linked unit, so turning it off would uninstall it.
+# After a change to this file, copy it again.
+#   mkdir -p ~/.config/systemd/user
+#   cp ~/f1tenth_ws/src/f1tenth_system/f1tenth_stack/systemd/f1tenth-bringup.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload
+#   loginctl enable-linger
+# Turn on (now and at every boot):  systemctl --user enable --now f1tenth-bringup
+# Turn off:                         systemctl --user disable --now f1tenth-bringup
+# Log:                              journalctl --user-unit f1tenth-bringup -f
+#
+# While it is on, do not also run bringup in a terminal: two copies fight
+# over the lidar and the VESC. The page's Restart restarts this service
+# (restart_stack.py), so turning it off still stops bringup afterwards.
+#
+# ROS_DOMAIN_ID is 200 + N for the login f1-wsu-N, the cars' convention. A
+# car that breaks it sets ROS_DOMAIN_ID=<id> in ~/.config/f1tenth-bringup.conf.
+
+[Unit]
+Description=F1TENTH bringup (optional, at boot)
+
+[Service]
+Type=simple
+EnvironmentFile=-%h/.config/f1tenth-bringup.conf
+# Wait for any Wi-Fi connection, whatever the network, however long it
+# takes. Not "any network": the lidar's own Ethernet cable is up from boot.
+ExecStartPre=/bin/bash -c "until nmcli -t -f TYPE,STATE device | grep -qx wifi:connected; do sleep 2; done"
+ExecStart=/bin/bash -c 'n=$${USER##*-}; \
+  if [ -z "$$ROS_DOMAIN_ID" ]; then \
+    case "$$n" in ""|*[!0-9]*) echo "cannot work out ROS_DOMAIN_ID from user $$USER: set it in ~/.config/f1tenth-bringup.conf" >&2; exit 1;; esac; \
+    export ROS_DOMAIN_ID=$$((200 + 10#$$n)); \
+  fi; \
+  echo "ROS_DOMAIN_ID=$$ROS_DOMAIN_ID"; \
+  source /opt/ros/humble/setup.bash && source %h/f1tenth_ws/install/setup.bash && \
+  exec ros2 launch f1tenth_stack bringup_launch.py'
+TimeoutStartSec=infinity
+# SIGINT like Ctrl+C, to the launch only: it stops the nodes itself, and
+# the page's Restart (restart_stack.py) relaunches bringup outside the
+# service, which must survive the old launch exiting.
+KillSignal=SIGINT
+KillMode=process
+TimeoutStopSec=30
+
+[Install]
+WantedBy=default.target

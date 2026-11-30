@@ -64,13 +64,43 @@ For example `ros2 launch f1tenth_stack bringup_launch.py use_camera:=false`. Wit
 
 Most of this is probably already done on the cars; each step says how to check before changing anything.
 
-1. `git pull` and `git submodule update --init --recursive` in `~/f1tenth_ws/src/f1tenth_system`, then `colcon build --packages-select f1tenth_stack vesc_driver joy_teleop --parallel-workers 1` in `~/f1tenth_ws` and restart bringup. `vesc_driver` and `joy_teleop` come from the `vesc` and `teleop_tools` submodules and carry steps 6 and 7. If a package was installed from files copied by hand before, `rm -rf build/<pkg> install/<pkg>` first, since colcon skips files whose times look unchanged.
-2. rosbridge and GStreamer installed. Usually nothing to do: GStreamer comes with the Jetson's Ubuntu image, and rosbridge is already on robots 2 and 6. If either is missing, run `rosdep install --from-paths src --ignore-src -r -y` in `~/f1tenth_ws`; it installs both, since they are declared in `package.xml`. On a brand-new car, the `wsu-roboracer/robot-commissioning` setup script runs that for you.
+1. `git pull`, `git submodule sync --recursive` and `git submodule update --init --recursive` in `~/f1tenth_ws/src/f1tenth_system`, then `colcon build --packages-select f1tenth_stack vesc_driver joy_teleop --parallel-workers 1` in `~/f1tenth_ws` and restart bringup. `vesc_driver` and `joy_teleop` come from the `vesc` and `teleop_tools` submodules and carry steps 6 and 7. If a package was installed from files copied by hand before, `rm -rf build/<pkg> install/<pkg>` first, since colcon skips files whose times look unchanged. `submodule sync` matters on cars set up from the original f1tenth repos: it points the submodules at Weber-AGV's, where the merged changes are. colcon warns about "overriding" `vesc_driver` and `joy_teleop`; that is expected, since the workspace is already sourced in `~/.bashrc`.
+2. rosbridge and GStreamer installed. Usually nothing to do: GStreamer comes with the Jetson's Ubuntu image, and rosbridge is already on robots 2 and 6. If either is missing, run `rosdep install --from-paths src --ignore-src -r -y` in `~/f1tenth_ws`; it installs both, since they are declared in `package.xml`. On a brand-new car, the [robot-commissioning](https://github.com/wsu-roboracer/robot-commissioning) setup script runs that for you.
 3. The login user in the `input` group, or ROS cannot read the controller. Check with `id`: if `input` is listed, it's done (it is on robots 2 and 6). If not, `sudo usermod -aG input $USER`, then log out and back in.
 4. A `ROS_DOMAIN_ID` no other car uses, or the page lists the other car's nodes as well. Check with `echo $ROS_DOMAIN_ID`. The cars so far use 200 plus the robot's number, set in `~/.bashrc` (`export ROS_DOMAIN_ID=206` on robot 6, 202 on robot 2).
 5. The camera device. Bringup reads `/dev/video4` by default; check with `v4l2-ctl --list-devices`, and if the RealSense's colour stream is somewhere else, start bringup with `camera_device:=<device>`.
 6. The VESC driver's temperature change (in the `vesc` submodule since Weber-AGV/vesc PR 1), or the FET temperature shows "no reading". Step 1 builds it. Check: `grep -c temp_fet ~/f1tenth_ws/src/f1tenth_system/vesc/vesc_driver/src/vesc_driver.cpp` prints 1 or more.
 7. `joy_teleop` with live axis mappings, or the controller's top speed cannot be set from the page (the Controller chip says why). In the `teleop_tools` submodule since Weber-AGV/teleop_tools PR 1; step 1 builds it. Check: `grep -c set_axis_mapping_parameters ~/f1tenth_ws/install/joy_teleop/lib/python3*/site-packages/joy_teleop/joy_teleop.py` prints 1 or more.
+8. The optional bringup-at-boot service, installed but off ([Start bringup at boot](#start-bringup-at-boot-optional)). Check: `systemctl --user is-enabled f1tenth-bringup` prints `disabled` (installed, off). If it prints `not-found`, run the four setup lines there.
+
+### Start bringup at boot (optional)
+
+For demos and other times nobody opens a terminal: `f1tenth_stack/systemd/f1tenth-bringup.service` starts bringup when the car boots, once it is on Wi-Fi (any network). Every car has it installed and **off**; turn it on only when wanted.
+
+Set up once per car, no sudo:
+
+```bash
+mkdir -p ~/.config/systemd/user
+cp ~/f1tenth_ws/src/f1tenth_system/f1tenth_stack/systemd/f1tenth-bringup.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+loginctl enable-linger
+```
+
+`enable-linger` lets it start at boot with nobody logged in. It is a copy rather than `systemctl --user link` because `disable` deletes a linked unit; after a change to the file in the repo, copy it again.
+
+| To | Run |
+|---|---|
+| Turn on (starts now and at every boot) | `systemctl --user enable --now f1tenth-bringup` |
+| Turn off (stops now, stays off) | `systemctl --user disable --now f1tenth-bringup` |
+| See whether it runs | `systemctl --user status f1tenth-bringup` |
+| Watch its output | `journalctl --user-unit f1tenth-bringup -f` |
+
+- **While it is on, do not also run `bringup` in a terminal**: two copies fight over the lidar and the VESC.
+- It sets `ROS_DOMAIN_ID` to 200 plus N for the login `f1-wsu-N`, the cars' rule. A car that does not follow it puts `ROS_DOMAIN_ID=<id>` in `~/.config/f1tenth-bringup.conf`.
+- The page's Restart restarts the service, so turning it off still stops bringup afterwards.
+- `journalctl --user -u` finds nothing on cars that do not keep the journal on disk; `--user-unit` reads the system journal and works either way.
+
+Tested on robot 6: on, power cycle (bringup came back with nobody logged in), the page's Restart, off.
 
 ### Working on the page from a laptop
 
@@ -80,7 +110,7 @@ Serve `dashboard/` from a laptop and point it at a running car:
 python3 -m http.server 8000          # in f1tenth_stack/dashboard
 ```
 
-Then open `http://localhost:8000/dashboard.html?url=ws://<robot ip>:9090`, or pick the car in the top bar's robot list. The list is `ROBOTS` in `dashboard/js/config.js` (`F1-WSU-1` to `F1-WSU-12` at `ws://192.168.1.201:9090` to `.212`); **Other…** and the address box beside it take any other address, and **Connect** (or Enter) connects. Served from the robot, the page fills the address in itself.
+Then open `http://localhost:8000/dashboard.html?url=ws://<robot ip>:9090`, or pick the car in the top bar's robot list. The list is `ROBOTS` in `dashboard/js/config.js` (`F1-WSU-1` to `F1-WSU-14` at `ws://192.168.1.201:9090` to `.214`); **Other…** and the address box beside it take any other address, and **Connect** (or Enter) connects. Served from the robot, the page fills the address in itself.
 
 Checks that need no robot (the LiDAR geometry, Select beams, the Robot System list and joystick check, the camera proxy, and the robot side's parsers, emergency stop and joystick check) run with one command. They need Node.js and Python 3, and no ROS:
 
@@ -107,6 +137,7 @@ Step-by-step guides to each tab, with a screenshot of everything they describe. 
 
 - [Overview tab](docs/guides/overview-tab.md): connecting to a car, the 10-second check, battery and computer tiles, subsystems, the camera and the LiDAR card.
 - [Drive tab](docs/guides/drive-tab.md): arming, driving with the keys, pad or a phone, full screen, arranging the view, recording the camera, autonomous runs and the obstacle stop, and what stops the car.
+- [LiDAR tab](docs/guides/lidar-tab.md): sensor health and what each failed check means, scan settings and how they map to `ranges[]`, live readings, the driver's own reports, and full screen.
 - [Controller tab](docs/guides/controller-tab.md): the controller drawn live from `/joy`, the deadman check, mapping the buttons, and a Steam Deck.
 - [Advanced tab](docs/guides/advanced-tab.md): the robot's own checks, nodes, topics, ROS diagnostics, and the joystick check.
 
@@ -555,7 +586,7 @@ Shows which input the car is listening to: nobody, the controller, or `/drive` (
 
 The Drive tab and full screen are one view, built from panes: Camera, LiDAR and Controls. This entry is about how that view is laid out; the next one is about the driving itself.
 
-**Where it lives.** On the Drive tab the view sits in the page, under the safety warning. Its **Full screen** button makes the same view cover the screen, and **Exit** (or Esc) puts it back. The Overview's camera buttons open it full screen directly: **Full screen** with the Camera layout, **Split** with the Watch layout. Opening it from the Overview does not change the Drive tab's own layout.
+**Where it lives.** On the Drive tab the view sits in the page, under the safety warning. Its **Full screen** button makes the same view cover the screen, and **Exit** (or Esc) puts it back. **F** does the same from the Overview or Drive tab (it puts the Drive tab underneath, since keyboard driving needs it), and F again leaves, though not while armed (Esc still leaves and stops). On the LiDAR tab, F fills the screen with the LiDAR map instead. F does nothing while typing in a box. The Overview's camera buttons open it full screen directly: **Full screen** with the Camera layout, **Split** with the Watch layout. Opening it from the Overview does not change the Drive tab's own layout.
 
 **Panes and layouts.** The pane buttons at the top turn Camera, LiDAR and Controls on or off. Panes sit side by side; drag the bar between two to resize them, and drag a pane's title over the left or right half of another to put it before or after that one (the half it will land in lights up; Esc cancels, and still stops the car). The layouts menu has Camera, Watch (camera and LiDAR), Drive (camera and controls), Drive + LiDAR, and LiDAR. Each layout keeps your own changes in the browser, and Reset puts it back.
 
@@ -690,7 +721,7 @@ The obstacle stop runs on the robot: while anything drives the car forward throu
 
 Stops and starts again every node on the car, from the page: for when the page lags or stops updating.
 
-**How it works.** The button calls `/system_diagnostics/restart_stack`; when rosbridge does not answer, it asks `camera_http` instead (`POST /restart` on port 8082, body `restart`). Both use `f1tenth_stack/restart_stack.py`, which finds the running `ros2 launch f1tenth_stack bringup_launch.py`, stops it as Ctrl+C would (SIGINT to launch's whole process group when bringup was started from a terminal, since launch then passes nothing on to its nodes; to launch alone otherwise, since launch then passes it on itself), waits up to 20 s, removes any node it left behind, and starts it again with the same `name:=value` arguments, in its own session so it survives the stop. The restarted bringup has no terminal: stop it by hand with `pkill -INT -f "ros2 launch f1tenth_stack bringup_launch.py"`. It is refused while the emergency stop is on, while L1 or R1 is held, or while a dashboard is driving. A second request within 90 s starts nothing new and answers "a restart is already under way", so the page waits for that one. Its output goes to `/tmp/f1tenth-diag/restart.log`. Tested on robot 6: the new bringup was up 12 s after the request, with one of each node and nothing left from the old one. On 2026-11-09, restarts of a terminal bringup and of a bringup started by a restart both stopped every node at once (no "failed to terminate" lines) and were back up in 6 to 7 s.
+**How it works.** The button calls `/system_diagnostics/restart_stack`; when rosbridge does not answer, it asks `camera_http` instead (`POST /restart` on port 8082, body `restart`). Both use `f1tenth_stack/restart_stack.py`. If bringup runs under the [bringup-at-boot service](#start-bringup-at-boot-optional), it runs `systemctl --user restart f1tenth-bringup`, so the service keeps owning bringup. Otherwise it finds the running `ros2 launch f1tenth_stack bringup_launch.py`, stops it as Ctrl+C would (SIGINT to launch's whole process group when bringup was started from a terminal, since launch then passes nothing on to its nodes; to launch alone otherwise, since launch then passes it on itself), waits up to 20 s, removes any node it left behind, and starts it again with the same `name:=value` arguments, in its own session so it survives the stop. The restarted bringup has no terminal: stop it by hand with `pkill -INT -f "ros2 launch f1tenth_stack bringup_launch.py"`. It is refused while the emergency stop is on, while L1 or R1 is held, or while a dashboard is driving. A second request within 90 s starts nothing new and answers "a restart is already under way", so the page waits for that one. Its output goes to `/tmp/f1tenth-diag/restart.log`. Tested on robot 6: the new bringup was up 12 s after the request, with one of each node and nothing left from the old one. On 2026-11-09, restarts of a terminal bringup and of a bringup started by a restart both stopped every node at once (no "failed to terminate" lines) and were back up in 6 to 7 s.
 
 **To change.** `f1tenth_stack/restart_stack.py` (`BRINGUP_STOP_S`, `BRINGUP_LEFTOVERS`, `RESTART_GAP_S` for the 90 s); the page side is in `dashboard/js/checks.js`.
 

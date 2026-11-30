@@ -1267,12 +1267,14 @@ try {
   if (localStorage.getItem(DRIVE_MODE_KEY) === "auto") driveMode = "auto";
 } catch (error) {}
 
-/* Full speed is kept per browser; Hold R1 to run is not - it starts on
-   after a reload */
+/* Full speed starts off (the run uses its own speed slider, not the Max
+   speed limit) and is kept per browser; Hold R1 to run is not kept - it
+   starts on after a reload */
 const AUTO_FULL_KEY = "autoFullSpeed";
 
 try {
-  if (localStorage.getItem(AUTO_FULL_KEY) === "0") $("autoFull").checked = false;
+  const saved = localStorage.getItem(AUTO_FULL_KEY);
+  if (saved === "0" || saved === "1") $("autoFull").checked = saved === "1";
 } catch (error) {}
 
 let autoSlowSpeed = parseFloat($("autoSpeed").value);   // the slider's own value, under Full speed

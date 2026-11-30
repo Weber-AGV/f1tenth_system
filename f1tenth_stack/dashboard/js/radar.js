@@ -765,6 +765,14 @@ function renderRadarPanel(now) {
    LOOP - the panel, and the sweep's animation
 ========================================================== */
 
+/* The LiDAR card is on screen: on the Overview, on the LiDAR tab (which
+   borrows the same card, main.js showTab) or in its own full screen.
+   getClientRects, not offsetParent: the full screen card is fixed. */
+function lidarCardShown() {
+  const card = $("lidarCard");
+  return !!card && card.getClientRects().length > 0;
+}
+
 /* scans per second: counted on a timer of its own, so a slow or
    paused drawing loop cannot under-count them */
 let radarLastSeen = 0;
@@ -777,9 +785,9 @@ setInterval(() => {
   }
 }, 20);
 
-/* The panel on the Overview card, while it shows (5 Hz). */
+/* The panel under the LiDAR card, while the card shows (5 Hz). */
 setInterval(() => {
-  if (lidarView === "detailed" && !$("panelOverview").hidden) {
+  if (lidarView === "detailed" && lidarCardShown()) {
     renderRadarPanel(performance.now());
   }
 }, 200);
@@ -797,7 +805,7 @@ function radarAnimate(now) {
 
   radarAnimAt = now;
 
-  if (!$("panelOverview").hidden) renderRadar();
+  if (lidarCardShown()) renderRadar();
   if (typeof cockpitPaneShown === "function" && cockpitPaneShown("lidar")) redrawPaneRadar();
 }
 
@@ -827,7 +835,7 @@ function setRadarSweep(on) {
 
   try { localStorage.setItem("radarSweep", on ? "on" : "off"); } catch (error) {}
 
-  if (!$("panelOverview").hidden) renderRadar();
+  if (lidarCardShown()) renderRadar();
   if (typeof cockpitPaneShown === "function" && cockpitPaneShown("lidar")) redrawPaneRadar();
 }
 

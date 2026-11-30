@@ -2272,6 +2272,33 @@ document.addEventListener("fullscreenchange", () => {
   }
 });
 
+/* F: full screen on / off from the Overview or Drive tab, the keyboard's
+   version of the Deck's X (deck.js). Leaving disarms, so it is ignored
+   while armed; Esc still leaves and stops. The LiDAR tab's F is in
+   lidar-tab.js. */
+function plainKey(event, key) {
+  return event.key.toLowerCase() === key && !event.repeat &&
+    !event.ctrlKey && !event.metaKey && !event.altKey &&
+    !(event.target instanceof Element &&
+      event.target.closest("input, textarea, select, [contenteditable]"));
+}
+
+document.addEventListener("keydown", event => {
+
+  /* the LiDAR card's own full screen takes F first (lidar-tab.js) */
+  if (!plainKey(event, "f") || document.body.classList.contains("lidar-full-open")) return;
+
+  if (cockpitFull) {
+    if (!driveArmed) closeCockpit();
+    return;
+  }
+
+  if (!$("panelOverview").hidden || driveTabVisible()) {
+    event.preventDefault();
+    openCockpit();
+  }
+});
+
 document.addEventListener("keydown", event => {
 
   if (event.key !== "Escape" || !cockpitOpen) return;

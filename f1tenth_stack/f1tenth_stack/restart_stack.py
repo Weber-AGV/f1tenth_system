@@ -10,7 +10,10 @@ What that means depends on how the car was started:
   - by bringup (f1tenth_stack, where the dashboard is part of bringup): the
     bringup launch is stopped and started again with the same `name:=value`
     arguments, so every node - drive stack, lidar, camera, rosbridge,
-    system_diagnostics, the page's server - comes back.
+    system_diagnostics, the page's server - comes back;
+  - by the optional f1tenth-bringup service (bringup at boot): the service
+    is restarted (`systemctl --user restart`), so it keeps owning bringup and
+    `systemctl --user disable --now f1tenth-bringup` still stops it.
 
 Used by the dashboard's Restart button through two routes, so it still works
 when the thing that has hung is rosbridge itself:
@@ -38,6 +41,7 @@ LOGDIR = os.path.join(os.environ.get("TMPDIR") or "/tmp", "f1tenth-diag")
 RESTART_LOG = os.path.join(LOGDIR, "restart.log")
 RESTART_MARK = os.path.join(LOGDIR, "restart.started")
 RESTART_GAP_S = 90          # a second request this soon is the same restart
+SERVICE = "f1tenth-bringup.service"   # f1tenth_stack/systemd, bringup at boot
 
 # a bringup launch, as pgrep -af prints it:
 # "<pid> /usr/bin/python3 /opt/ros/humble/bin/ros2 launch f1tenth_stack bringup_launch.py a:=b"
@@ -109,6 +113,20 @@ def bringup_run(pgrep_out):
     return None
 
 
+def in_service(cgroup_text):
+    """Tell whether /proc/<pid>/cgroup text puts the process in SERVICE."""
+    return any(line.rstrip().endswith("/" + SERVICE)
+               for line in (cgroup_text or "").splitlines())
+
+
+def _cgroup(pid):
+    try:
+        with open(f"/proc/{pid}/cgroup") as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
 def recently_started(now, mark_time):
     """Tell whether a restart started this recently is still going."""
     return mark_time is not None and 0 <= now - mark_time < RESTART_GAP_S
@@ -153,6 +171,8 @@ def restart(here):
         return _restart_script(script, options)
 
     found = bringup_run(_pgrep(r"ros2 launch f1tenth_stack bringup_launch"))
+    if found and in_service(_cgroup(found[0])):
+        return _restart_service()
     if found:
         return _restart_bringup(*found)
 
@@ -194,6 +214,20 @@ def _restart_bringup(pid, args):
     return True, ("restarting: stopping bringup and every node it started, then starting "
                   f"it again{' with ' + ' '.join(args) if args else ''}. About a minute. "
                   f"Log: {RESTART_LOG}")
+
+
+def _restart_service():
+    """
+    Restart SERVICE, which stops bringup with INT and starts it again.
+
+    Relaunching bringup by hand inside the service would leave systemd
+    calling the service stopped while bringup runs on, so turning it off
+    would no longer stop bringup and turning it on would start a second one.
+    """
+    _start(["bash", "-c", 'sleep 1; exec systemctl --user restart "$0"', SERVICE], None,
+           f"systemctl --user restart {SERVICE}")
+    return True, ("restarting: the f1tenth-bringup service stops bringup and every node it "
+                  f"started, then starts it again. About a minute. Log: {RESTART_LOG}")
 
 
 def _restart_script(script, options):
@@ -241,6 +275,12 @@ def self_test():
     assert bringup_run("12 /usr/bin/python3 /opt/ros/humble/bin/ros2 launch "
                        "rosbridge_server rosbridge_websocket_launch.xml\n") is None
     assert bringup_run(None) is None
+
+    assert in_service("0::/user.slice/user-1000.slice/user@1000.service/app.slice/"
+                      "f1tenth-bringup.service\n")
+    assert not in_service("0::/user.slice/user-1000.slice/session-3.scope\n"), "a terminal"
+    assert not in_service("0::/user.slice/x/f1tenth-bringup.service.d\n")
+    assert not in_service("") and not in_service(None)
 
     with tempfile.TemporaryDirectory() as here:
         assert script_path(here) is None
