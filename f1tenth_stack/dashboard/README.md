@@ -64,13 +64,13 @@ For example `ros2 launch f1tenth_stack bringup_launch.py use_camera:=false`. Wit
 
 Most of this is probably already done on the cars; each step says how to check before changing anything.
 
-1. `git pull` and `git submodule update --init --recursive` in `~/f1tenth_ws/src/f1tenth_system`, then `colcon build --packages-select f1tenth_stack` and restart bringup.
+1. `git pull` and `git submodule update --init --recursive` in `~/f1tenth_ws/src/f1tenth_system`, then `colcon build --packages-select f1tenth_stack vesc_driver joy_teleop --parallel-workers 1` in `~/f1tenth_ws` and restart bringup. `vesc_driver` and `joy_teleop` come from the `vesc` and `teleop_tools` submodules and carry steps 6 and 7. If a package was installed from files copied by hand before, `rm -rf build/<pkg> install/<pkg>` first, since colcon skips files whose times look unchanged.
 2. rosbridge and GStreamer installed. Usually nothing to do: GStreamer comes with the Jetson's Ubuntu image, and rosbridge is already on robots 2 and 6. If either is missing, run `rosdep install --from-paths src --ignore-src -r -y` in `~/f1tenth_ws`; it installs both, since they are declared in `package.xml`. On a brand-new car, the `wsu-roboracer/robot-commissioning` setup script runs that for you.
 3. The login user in the `input` group, or ROS cannot read the controller. Check with `id`: if `input` is listed, it's done (it is on robots 2 and 6). If not, `sudo usermod -aG input $USER`, then log out and back in.
 4. A `ROS_DOMAIN_ID` no other car uses, or the page lists the other car's nodes as well. Check with `echo $ROS_DOMAIN_ID`. The cars so far use 200 plus the robot's number, set in `~/.bashrc` (`export ROS_DOMAIN_ID=206` on robot 6, 202 on robot 2).
 5. The camera device. Bringup reads `/dev/video4` by default; check with `v4l2-ctl --list-devices`, and if the RealSense's colour stream is somewhere else, start bringup with `camera_device:=<device>`.
-6. The VESC driver's temperature patch, or the FET temperature shows "no reading" (see [Known gaps](#known-gaps)).
-7. `joy_teleop` with live axis mappings, or the controller's top speed cannot be set from the page (the Controller chip says why). Step 1 builds only `f1tenth_stack`, so after the `teleop_tools` update also run `colcon build --packages-select joy_teleop` and restart bringup. Check: `grep -c set_axis_mapping_parameters ~/f1tenth_ws/install/joy_teleop/lib/python3*/site-packages/joy_teleop/joy_teleop.py` prints 1 or more.
+6. The VESC driver's temperature change (in the `vesc` submodule since Weber-AGV/vesc PR 1), or the FET temperature shows "no reading". Step 1 builds it. Check: `grep -c temp_fet ~/f1tenth_ws/src/f1tenth_system/vesc/vesc_driver/src/vesc_driver.cpp` prints 1 or more.
+7. `joy_teleop` with live axis mappings, or the controller's top speed cannot be set from the page (the Controller chip says why). In the `teleop_tools` submodule since Weber-AGV/teleop_tools PR 1; step 1 builds it. Check: `grep -c set_axis_mapping_parameters ~/f1tenth_ws/install/joy_teleop/lib/python3*/site-packages/joy_teleop/joy_teleop.py` prints 1 or more.
 
 ### Working on the page from a laptop
 
@@ -179,7 +179,7 @@ Shows the main battery's voltage and an estimated charge, and warns before the p
 
 Shows whether the motor controller is running, its power transistors' (FET) temperature, and any fault it reports.
 
-**Where it comes from.** `/sensors/core` from `vesc_driver_node`: `state.temp_fet` (temperature, in C) and `state.fault_code` (0 is no fault). The temperature is only filled in on cars with the VESC driver patch (robots 2 and 6); without it the field is always exactly `0.0`.
+**Where it comes from.** `/sensors/core` from `vesc_driver_node`: `state.temp_fet` (temperature, in C) and `state.fault_code` (0 is no fault). The temperature is only filled in once the car's `vesc_driver` is built from the current `vesc` submodule (see [Setting up another car](#setting-up-another-car)); an older build leaves the field at exactly `0.0`.
 
 **How it is judged.** On the page. The VESC row is red if `vesc_driver_node` is not running or `fault_code` is not 0. Otherwise the FET temperature decides: green below 65 C, yellow from 65 C, red from 80 C. A reading of exactly 0.0 is treated as "no reading" (the missing patch), not as 0 C.
 
@@ -423,7 +423,7 @@ The Network tile's Lidar row is judged separately: "unplugged" (no cable link) a
 
 **What is sent.** `/scan` (fields above); report `urg_node: Laser Scan topic status`, keys `Actual frequency (Hz)`, `Minimum acceptable frequency (Hz)`, `Maximum acceptable frequency (Hz)`; report `system: Network`, the key starting `lidar ` (`lidar 192.168.0.10`, value `reachable, 0.25 ms` or `NO REPLY`) and the Ethernet interface's key with `carrier=`. `urg_node` also sends `urg_node: Hardware Status` (device status, error counts, serial number), shown as is in the Robot System list.
 
-**On the page.** The LiDAR row in Subsystems; the Lidar row of the Network tile and the footer; the LiDAR card; the driving view's LiDAR pane or floating LiDAR window; and the camera's edge lights and "Very close" warning. The plot has two views, one choice for every plot on the page, remembered per browser:
+**On the page.** The LiDAR row in Subsystems; the Lidar row of the Network tile and the footer; the LiDAR card, which moves to the **LiDAR tab** while that tab shows, beside the sensor's health, what it reports about itself, live readings and `urg_node`'s own `/diagnostics` (`dashboard/js/lidar-tab.js`); the driving view's LiDAR pane or floating LiDAR window; and the camera's edge lights and "Very close" warning. The plot has two views, one choice for every plot on the page, remembered per browser:
 
 - **Lines** (the default): the scan as one green outline, with red (0.5 m) and amber (1 m) circles around a to-scale car, and the closest return ahead, left, right and overall underneath.
 - **Detailed** (`dashboard/js/radar.js`): every return as a dot, walls as outlines, neighbouring returns grouped into objects with the nearest five numbered (amber under 1 m, red under 0.3 m, ▼ and a speed when one is getting closer), a status for each direction, and a **Sweep** button for the turning line. Point at the plot for an object's distance, direction and width. **Ignore angles** hides parts of your own car the lidar sees.
@@ -571,7 +571,7 @@ The Drive tab and full screen are one view, built from panes: Camera, LiDAR and 
 
 **Phones** (anything touch-first, or 900 px wide or less): one picture at a time, Camera and LiDAR taking turns (unless the LiDAR floats over the camera). Driving needs the phone sideways and full screen, so turning Controls on from the Drive tab opens full screen; the controls are then a steering stick, a throttle stick and STOP. Turning the phone upright disarms.
 
-**Steam Deck** (`?deck=1`, `dashboard/js/deck.js`): swipe, D-pad and left stick scroll, L1 / R1 switch tabs while disarmed, and dragging the controls card scrolls it. Text selection, the long-press menu and image dragging are blocked, since the Deck's trackpad is a mouse.
+**Steam Deck** (`?deck=1`, `dashboard/js/deck.js`): swipe, D-pad and left stick scroll, L1 / R1 switch tabs while disarmed, and dragging the controls card scrolls it. Text selection, the long-press menu and image dragging are blocked, since the Deck's trackpad is a mouse. In full screen driving the page does not scroll; the Limits and Settings panels do. The Deck drives with its own sticks, so the Drive tab hides the on-screen drive pad, thumb sticks, key hint, controller top speed buttons, and the top bar's and side rail's E-stop: **B** stops and disarms instead.
 
 **Where it is saved.** All of these settings are kept per browser in `localStorage`, under the keys listed in `VIEW_KEYS` in `dashboard/js/cockpit.js`; another browser or device starts from the defaults.
 
@@ -674,7 +674,7 @@ Drives the car at a set speed and steering from the page, the way `ros2 topic pu
 
 **Steering away.** While the run drives forward, `lidarAvoid()` (`dashboard/js/avoid.js`, a pure function of the latest `/scan`, the speed and the steering limit) replaces the run's steering when something is within ±20° ahead and closer than 0.8 m plus 0.8 m per m/s. It turns toward the side with more room (nearest point 8° to 75° left against right), holds that side until clear by 25% extra, and steers half of full lock at the trigger distance up to full lock at 0.4 m. It leaves the speed alone, does nothing in reverse, and ignores a scan older than 500 ms. It runs in the page, so it only steers this page's run; the obstacle stop below is separate and still applies.
 
-The obstacle stop runs on the robot: while anything drives the car forward through `/drive` (the page's run, a `ros2 topic pub`, your own node), `system_diagnostics` reads `/scan` and finds the closest return in a 0.4 m wide corridor ahead (the third closest, so a stray return does not count). If it is closer than the distance the car needs to stop (a margin, plus 0.15 s of travel, plus braking at 4 m/s²), it turns the [emergency stop](#emergency-stop) on. Something right beside the LiDAR reads as "right at the LiDAR". It does nothing while L1 is held or for the page's hold-to-drive, and it stops the car if no scan has arrived for 0.5 s while driving forward.
+The obstacle stop runs on the robot: while anything drives the car forward through `/drive` (the page's run, a `ros2 topic pub`, your own node), `system_diagnostics` reads `/scan` and finds the closest return in a 0.4 m wide corridor ahead (the third closest, so a stray return does not count). If it is closer than the distance the car needs to stop (a margin, plus 0.15 s of travel, plus braking at 4 m/s²), it turns the [emergency stop](#emergency-stop) on. **It is off by default** (the `obstacle_stop` parameter); turn it on with the **Obstacle stop** switch in the Autonomous run panel. It used to start on, and at a demo every trip stopped the car until someone released the emergency stop. Something right beside the LiDAR reads as "right at the LiDAR". It does nothing while L1 is held or for the page's hold-to-drive, and it stops the car if no scan has arrived for 0.5 s while driving forward.
 
 **Stop autonomous** (the indicator in the status bar, top bar and side rail) ends the page's run, and also stops a `ros2 topic pub /drive` on the car: the service `/system_diagnostics/stop_autonomous` finds its process from its `_ros2cli_<pid>` node name, sends it SIGINT (SIGKILL after 1.5 s) and sends zero speed. Any other node publishing `/drive` is named, not killed.
 
@@ -873,7 +873,7 @@ and restart bringup. `--allow-overriding` is needed because `.bashrc` sources th
 
 **A controller only blinks on PS and won't connect.** Pair it again on the car with Share + PS. If the car says "Pairing successful" and the controller hangs up about 5 s later, it is probably an off-brand pad stuck calling another computer: see [scripts/ds4-pair](../../scripts/ds4-pair/README.md).
 
-**FET (VESC) shows "no reading".** This car's VESC driver lacks the temperature patch (see [Known gaps](#known-gaps)).
+**FET (VESC) shows "no reading".** This car's `vesc_driver` was built before the temperature change: update the submodules and rebuild it (step 1 of [Setting up another car](#setting-up-another-car)).
 
 **The camera stays dark.** Check `camera_device` (`v4l2-ctl --list-devices`) and that nothing else, such as the `cam` alias, has the camera open.
 
@@ -883,8 +883,7 @@ and restart bringup. `--allow-overriding` is needed because `.bashrc` sources th
 
 - **rosbridge has no authentication.** Anyone who can reach port 9090 can publish to the robot, including `/drive`.
 - **rosbridge serves exactly 10 clients.** Number 11 connects and receives nothing, which looks like a dead robot; the page detects it and shows an orange bar. Every open dashboard tab is a client.
-- **The FET temperature needs a two-line VESC driver patch** (`temp_fet` and `temp_motor` copied into `/sensors/core`). It is not in `Weber-AGV/vesc` yet. The motor has no temperature sensor fitted and reads about -74 C, which the page treats as "no sensor".
-- **The controller's top speed needs a `teleop_tools` change** (live axis mappings in `joy_teleop`). It is not in `Weber-AGV/teleop_tools` yet; until it is, the page shows the speed but cannot change it.
+- **The motor has no temperature sensor fitted.** `temp_motor` reads about -74 C, which the page treats as "no sensor".
 - **The controller's battery cannot be read.** The Jetson's kernel lacks the driver (`hid_sony`) that reports a PS4 controller's charge.
 - **Reboot detection cannot fire on a real reboot**, because a reboot restarts `system_diagnostics` too. An uptime of a few minutes that nobody expected is the sign; on these cars it usually means the battery dipped.
 

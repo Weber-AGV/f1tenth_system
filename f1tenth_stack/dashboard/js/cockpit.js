@@ -2015,6 +2015,66 @@ function applyBigControls() {
 $("bigToggle").addEventListener("change", applyBigControls);
 applyBigControls();
 
+/* Big controls: a finger-wide scroll bar for the controls card. Firefox
+   takes no pixel width for a real one, so this draws its own: drag the
+   thumb, or tap the track above / below it for a page. */
+(function bigScrollBar() {
+
+  const panel = $("cockpitPanel");
+  const track = document.createElement("div");
+  const thumb = document.createElement("div");
+
+  track.className = "big-scroll";
+  thumb.className = "big-scroll-thumb";
+  track.append(thumb);
+  panel.parentElement.append(track);
+
+  const sync = () => {
+    const room = panel.scrollHeight - panel.clientHeight;
+
+    track.hidden = room <= 1;
+    if (track.hidden) return;
+
+    const h = Math.max(48, panel.clientHeight * panel.clientHeight / panel.scrollHeight);
+
+    track.style.top = panel.offsetTop + "px";
+    track.style.height = panel.clientHeight + "px";
+    thumb.style.height = h + "px";
+    thumb.style.transform = `translateY(${(panel.clientHeight - h) * panel.scrollTop / room}px)`;
+  };
+
+  panel.addEventListener("scroll", sync);
+  new ResizeObserver(sync).observe(panel);
+  new MutationObserver(sync).observe(panel, { subtree: true, childList: true, attributes: true });
+
+  let drag = null;
+
+  thumb.addEventListener("pointerdown", event => {
+    event.preventDefault();
+    event.stopPropagation();
+    thumb.setPointerCapture(event.pointerId);
+    drag = { y: event.clientY, top: panel.scrollTop };
+  });
+
+  thumb.addEventListener("pointermove", event => {
+    if (!drag) return;
+    const room = panel.scrollHeight - panel.clientHeight;
+    const travel = panel.clientHeight - thumb.offsetHeight;
+    panel.scrollTop = drag.top + (event.clientY - drag.y) * room / Math.max(1, travel);
+  });
+
+  ["pointerup", "pointercancel"].forEach(type =>
+    thumb.addEventListener(type, () => { drag = null; }));
+
+  track.addEventListener("pointerdown", event => {
+    if (event.target !== track) return;
+    const below = event.clientY > thumb.getBoundingClientRect().top;
+    panel.scrollBy({ top: (below ? 1 : -1) * panel.clientHeight * 0.8 });
+  });
+
+  sync();
+})();
+
 document.querySelectorAll(".cockpit-panel .slider-row input[type=range]").forEach(input => {
 
   const row = input.closest("label");

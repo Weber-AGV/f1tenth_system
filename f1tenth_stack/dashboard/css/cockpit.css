@@ -3252,15 +3252,15 @@ body:has(.cockpit.full:not([hidden])) {
 html.big-controls .cockpit-panel .slider-row {
   grid-template-columns: 56px minmax(0, 1fr) 56px;
   grid-template-areas:
-    "name name value"
+    "name value value"
     "less slider more";
   gap: 6px 10px;
   margin: 10px 0;
   font-size: 16px;
 }
 
-html.big-controls .cockpit-panel .slider-row > span { grid-area: name; }
-html.big-controls .cockpit-panel .slider-row > strong { grid-area: value; }
+html.big-controls .cockpit-panel .slider-row > span { grid-area: name; white-space: nowrap; }
+html.big-controls .cockpit-panel .slider-row > strong { grid-area: value; text-align: right; }
 html.big-controls .cockpit-panel .slider-row > input { grid-area: slider; }
 html.big-controls .cockpit-panel .slider-row > .slider-step:first-of-type { grid-area: less; }
 html.big-controls .cockpit-panel .slider-row > .slider-step:last-of-type { grid-area: more; }
@@ -3398,9 +3398,65 @@ html.big-controls .cockpit-switch input:checked::after {
   transform: translateX(28px);
 }
 
-/* the PS4 top speed - / + in the top bar and the side rail */
-html.big-controls .cockpit .cspeed-step {
-  min-width: 52px;
-  min-height: 52px;
-  font-size: 24px;
+
+/* Big controls, the rest of the driving view: the top bar, side rail and
+   window title buttons 1.25x, the windows' x 2x, the widest scroll bar
+   Firefox offers (it takes no pixel width) */
+html.big-controls .cockpit-tools button,
+html.big-controls .cockpit-rail button,
+html.big-controls .pane-act {
+  zoom: 1.25;
+}
+
+html.big-controls .pane-hide {
+  zoom: 2;
+}
+
+/* taller title bars: room for the 2x x, and an easier handle to drag */
+html.big-controls .pane-head {
+  height: 52px;
+}
+
+/* "Autonomous run" wraps instead of being cut off in the narrow card */
+html.big-controls .cockpit-panel .drive-mode button {
+  white-space: normal;
+  line-height: 1.1;
+}
+
+html.big-controls .cockpit-settings {
+  scrollbar-width: auto;
+}
+
+/* the controls card scrolls by its own finger-wide bar (cockpit.js
+   bigScrollBar); room for it on the right, and a wider card to pay for it */
+.big-scroll {
+  display: none;
+}
+
+html.big-controls .cockpit-panel {
+  scrollbar-width: none;
+  padding-right: 58px;
+}
+
+html.big-controls .pane[data-pane="controls"].floating {
+  width: 352px;
+}
+
+html.big-controls .big-scroll:not([hidden]) {
+  display: block;
+  position: absolute;
+  right: 4px;
+  width: 44px;
+  z-index: 2;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .08);
+  touch-action: none;
+}
+
+html.big-controls .big-scroll-thumb {
+  width: 100%;
+  border-radius: 12px;
+  background: var(--orange);
+  touch-action: none;
+  cursor: grab;
 }
