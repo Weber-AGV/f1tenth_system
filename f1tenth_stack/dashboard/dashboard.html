@@ -25,7 +25,7 @@
 <link rel="stylesheet" href="css/drive.css?v=20261109f">     <!-- the Drive tab's own cards and the unlock dialogs -->
 <link rel="stylesheet" href="css/advanced.css?v=20261118b">  <!-- Advanced tab -->
 <link rel="stylesheet" href="css/controller.css?v=20261130a"> <!-- Controller tab: the PS4 controller, live -->
-<link rel="stylesheet" href="css/cockpit.css?v=20261109i">   <!-- the driving view: Drive tab and full screen -->
+<link rel="stylesheet" href="css/cockpit.css?v=20261202a">   <!-- the driving view: Drive tab and full screen -->
 </head>
 
 <body>
@@ -379,6 +379,8 @@
         <span class="camera-source" id="cameraSource">Automatic · follows the robot</span>
         <button class="check-btn record-btn" id="cameraRecordBtn" type="button" data-record></button>
         <button class="check-btn" id="cameraSnapBtn">Take Picture</button>
+        <button class="check-btn" id="cameraRotateBtn" type="button"
+                title="Turn the picture 90 degrees, for a camera mounted sideways or upside down. Remembered for this car in this browser">Rotate</button>
       </div>
 
       <details class="camera-edit" id="cameraEdit">
@@ -848,6 +850,18 @@
   </div>
 
   <!-- HIGH-SPEED UNLOCK — what 5 m/s actually means, before it is allowed -->
+  <!-- ASK: the page's own yes/no box (askConfirm in helpers.js), instead of
+       the browser's confirm(), which cannot be styled and reads
+       "192.168.1.206 says" -->
+  <dialog class="speed-dialog ask-dialog" id="askDialog" aria-labelledby="askTitle">
+    <h2 id="askTitle"></h2>
+    <p id="askText"></p>
+    <div class="speed-actions">
+      <button class="top-btn" id="askCancel" type="button">Cancel</button>
+      <button class="top-btn warn-btn" id="askOk" type="button">OK</button>
+    </div>
+  </dialog>
+
   <dialog class="speed-dialog" id="speedDialog" aria-labelledby="speedDialogTitle">
 
     <h2 id="speedDialogTitle"><i data-icon="alert"></i> Unlock high speed?</h2>
@@ -1645,6 +1659,14 @@
 
   <div class="cockpit-view">
 
+    <!-- EMERGENCY STOP over the picture (estop.js): someone driving in full
+         screen must see that it is on, and release it without leaving -->
+    <div class="cockpit-estop" id="cockpitEstopBanner" role="alert" hidden>
+      <div class="cockpit-estop-title"><i data-icon="stopSign"></i><span id="cockpitEstopTitle">Emergency stop is on</span></div>
+      <div class="cockpit-estop-text" id="cockpitEstopText"></div>
+      <button class="estop-release" id="cockpitEstopRelease" type="button">Allow driving again</button>
+    </div>
+
     <!-- SETTINGS: how the view looks, in one place (the controls card
          keeps only what drives). A panel under the bar on desktops, a
          drawer on phones. -->
@@ -2193,7 +2215,7 @@
 
 <script src="js/config.js?v=20261130a"></script>
 <script src="js/icons.js?v=20261109f"></script>
-<script src="js/helpers.js?v=20261109f"></script>
+<script src="js/helpers.js?v=20261202a"></script>
 <script src="js/connection.js?v=20261109f"></script>
 <script src="js/graph-data.js?v=20261109f"></script>
 <script src="js/health.js?v=20261109f"></script>
@@ -2201,15 +2223,15 @@
 <script src="js/advanced-panels.js?v=20261109f"></script>
 <script src="js/system-tiles.js?v=20261109f"></script>
 <script src="js/metrics.js?v=20261118c"></script>
-<script src="js/camera.js?v=20261109f"></script>
+<script src="js/camera.js?v=20261202a"></script>
 <script src="js/checks.js?v=20261109f"></script>
 <script src="js/lidar-select.js?v=20261109f"></script>
-<script src="js/estop.js?v=20261109f"></script>
+<script src="js/estop.js?v=20261202e"></script>
 <script src="js/controller.js?v=20261109f"></script>
 <script src="js/avoid.js?v=20261109f"></script>
-<script src="js/drive.js?v=20261130a"></script>
+<script src="js/drive.js?v=20261202g"></script>
 <script src="js/controller-speed.js?v=20261109f"></script>
-<script src="js/cockpit.js?v=20261130a"></script>
+<script src="js/cockpit.js?v=20261202a"></script>
 <script src="js/radar.js?v=20261130a"></script>
 <script src="js/lidar-tab.js?v=20261130a"></script>
 <script src="js/main.js?v=20261118a"></script>

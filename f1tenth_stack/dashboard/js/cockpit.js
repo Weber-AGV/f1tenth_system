@@ -1244,9 +1244,7 @@ function renderCockpit() {
 
   const alerts = [];
 
-  if (estopActive()) {
-    alerts.push("EMERGENCY STOP IS ON - exit drive mode to release it");
-  }
+  /* the emergency stop has its own banner over the picture (estop.js) */
 
   if (!socketOpen()) {
     alerts.push("NOT CONNECTED TO THE ROBOT");

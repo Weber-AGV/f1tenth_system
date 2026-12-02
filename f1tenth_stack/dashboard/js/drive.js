@@ -152,6 +152,20 @@ function publishDrive(speed, steer) {
     steer = 0;
   }
 
+  /* during an automatic stop the robot allows 0.8 m/s with L2 held and
+     locks again above it, so never ask for more. After the stop ends the
+     cap stays until the sticks or keys have come back to centre once, so
+     the car never jumps to full speed under a pushed stick. */
+  if (estopActive() && estopAutomatic()) {
+    capUntilCentred = true;
+  } else if (capUntilCentred && Math.abs(speed) < 0.05) {
+    capUntilCentred = false;
+  }
+  if (capUntilCentred) {
+    const max = estopOverrideMax();
+    speed = Math.max(-max, Math.min(max, speed));
+  }
+
   const now = Date.now();
 
   lastOwnSend = performance.now();
@@ -189,7 +203,7 @@ function armDrive() {
 
   if (!$("driveConfirm").checked) return;
 
-  if (estopActive()) {
+  if (estopBlocksArming()) {
     setDriveNote("The emergency stop is on. Release it at the top of the page first.");
     return;
   }
@@ -317,6 +331,8 @@ function readSticks() {
   };
 }
 
+let capUntilCentred = false;
+
 function driveTick() {
 
   const now = performance.now();
@@ -328,8 +344,21 @@ function driveTick() {
     disarmDrive("connection lost or replaced");
   }
 
-  if (driveArmed && estopActive()) {
+  /* a stop pressed on a page disarms; an automatic one (obstacle, lost
+     controller) only ends an autonomous run: hold-to-drive stays armed,
+     the car stays locked until L2 is held, and drives on when the stop
+     ends (the Steam Deck drives with the page, not with L1) */
+  if (driveArmed && estopActive() && !estopAutomatic()) {
     disarmDrive(estopObstacle() || "the emergency stop is on");
+  } else if (driveArmed && estopActive() && autoRun.on) {
+    /* the run ends, but the page stays armed so the sticks can drive out
+       with L2 held (their commands are marked as driving by hand, which
+       the obstacle stop does not watch) */
+    autoRun.on = false;
+    autoRun.byR1 = false;
+    autoRunNote = "Autonomous run ended - " + (estopObstacle() || "the emergency stop is on") +
+      ". Still armed: hold L2 to drive out at up to " + estopOverrideMax() + " m/s.";
+    renderDriveControls();
   }
 
   /* gamepad sticks are only read while armed */
@@ -345,7 +374,10 @@ function driveTick() {
 
   stickStatus = driveArmed ? stick.status : "";
 
-  stickHeld = driveArmed && (stick.x !== 0 || stick.y !== 0);
+  /* not during an autonomous run: a stick pushed mid-run used to take over,
+     and on letting go the run carried on from the stick's speed - which the
+     obstacle stop then saw as autonomous code at full speed. B still stops. */
+  stickHeld = driveArmed && !autoRun.on && (stick.x !== 0 || stick.y !== 0);
 
   let targetSpeed = 0;
   let targetSteer = 0;
@@ -416,7 +448,7 @@ function driveTick() {
     targetSpeed = keyAxis(KEY_FWD, KEY_BACK) * limitSpeed();
     targetSteer = keyAxis(KEY_LEFT, KEY_RIGHT) * limitSteer();
 
-  } else if (deck && deck.held && driveArmed) {
+  } else if (deck && deck.held && driveArmed && !autoRun.on) {
 
     /* left and up read positive, as on the pad: up is forward, left is
        a positive (left) steering angle */
@@ -513,7 +545,7 @@ function renderDriveControls() {
 
   const ready =
     $("driveConfirm").checked && socketOpen() &&
-    !foreignDriveActive() && !estopActive();
+    !foreignDriveActive() && !estopBlocksArming();
 
   $("armBtn").disabled = !driveArmed && !ready;
   $("armBtn").textContent = driveArmed ? "Disarm" : "Arm";

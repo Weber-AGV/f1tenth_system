@@ -136,7 +136,13 @@ The page stops and disarms by itself whenever it can no longer be sure you are i
 
 **Emergency stop** stops the car **for everyone**: this page, other dashboards, the physical controller and any autonomous code. On the robot it freezes the node that turns drive commands into motor commands, and holds the motor at zero.
 
-While it is on, the button turns dark red and reads **Emergency stop on**, a red alert stays in view, and nobody can arm. To release it, leave full screen and press **Allow driving again** on the red banner under the page's top bar. It asks first, and it is refused while someone holds a deadman on the controller.
+While it is on, the button turns dark red and reads **Emergency stop on**, and a large red banner covers the top of the driving view, in the Drive tab and in full screen. To release it, press **Allow driving again** in that banner (or on the red banner under the page's top bar). It asks first, and it is refused while someone holds a deadman on the controller. Nobody can arm while a stop pressed on a page is on.
+
+**Driving out of an automatic stop.** When the car stopped itself (the obstacle stop below, or the controller disconnecting while autonomous code drove), you don't need the page:
+
+- **Hold L2** on the controller (or the Steam Deck) and drive out, any direction, at up to **0.8 m/s**: with the controller, hold L1 too; on the Steam Deck the page stays armed, so just use the sticks. L2 only counts if you press it after the stop.
+- **Let go of L2 (and L1)** and the stop ends. The controller goes back to its full top speed only then, and the banner warns you; the Steam Deck stays capped until its sticks come back to centre once.
+- A stop someone pressed on a page can only be released on the page.
 
 The full story is in the README's [Emergency stop](../../README.md#emergency-stop).
 
@@ -257,7 +263,7 @@ does on the car, but from the page.
 3. Pick **Run for**: 5 s, 10 s, 30 s, 1 min, or until stopped.
 4. Tick the safety box and press **Start autonomous run**, at the top of the panel. It arms by itself if the box is ticked. With a controller connected to the car, the button reads **Hold R1 on the controller to start** instead, and fills up over the half second of the hold.
 
-It starts gently, like the keys. The pad, the keys or a controller held still take over while they are held.
+It starts gently, like the keys. The pad and the keys still take over while they are held. The Steam Deck's sticks (or a controller plugged into your computer) do nothing during a run, so a stick bumped mid-run can't take over; **B** still stops it.
 
 **With a controller connected to the car, a run needs R1 held.** While the car's controller is connected, its teleop node sends zero speed with every controller message, and the car's command mux puts the controller ahead of `/drive`, so the car only takes a run's commands while R1 (the autonomous deadman) is held. The panel shows this: **Hold R1 to run** is switched on and cannot be turned off while the controller is connected, and says why. Unplug or turn off the controller and the switch is yours again. A run started with nothing held ends, with that reason, if a controller connects during it.
 
@@ -297,7 +303,7 @@ The car watches its LiDAR straight ahead whenever something drives it forward th
 
 - **How far it needs:** the **Keep clear** margin (0.3 m by default), plus 0.15 s of travel before the stop takes hold, plus braking at 4 m/s². That's 0.58 m at 1 m/s, 1.1 m at 2 m/s and 1.9 m at 3 m/s.
 - **The stop zone** is drawn on the LiDAR views in the Autonomous run mode, at the run's speed: orange, or **red when something is already in it**.
-- **When it trips**, the banner reads **Obstacle stop** and says what it saw, for example *something 0.62 m ahead at 2.00 m/s*. The run ends, and a `ros2 topic pub` on the car is stopped too. Clear the way, let go of L1 and R1, and press **Allow driving again**.
+- **When it trips**, the banner reads **Obstacle stop** and says what it saw, for example *something 0.62 m ahead at 2.00 m/s*. The run ends, and a `ros2 topic pub` on the car is stopped too. Hold **L2** to drive out at 0.8 m/s (see [Emergency stop](#emergency-stop)), or clear the way, let go of L1 and R1, and press **Allow driving again**.
 - **No LiDAR, no driving:** if the scan stops coming for half a second while the car is driving forward, that trips it too, because the car can no longer see ahead.
 - **It does not watch** driving by hand: the controller (L1) and the page's **Hold to drive** are yours to steer. It doesn't watch reverse either, because the LiDAR can't see behind the car.
 - The **Obstacle stop** switch and **Keep clear** are settings on the car, shared by every dashboard. They are back to on and 0.3 m when the car's stack restarts. With an older `system_diagnostics.py` on the car, the switch is greyed out. Every kill switch below still works while R1 is held, and after one, R1 must be let go before a new hold can start it.

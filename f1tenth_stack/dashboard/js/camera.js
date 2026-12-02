@@ -70,6 +70,7 @@ function cameraOnRobotConnected(wsUrl) {
   if (!url) return;
 
   $("cameraUrl").value = url;
+  applyCameraRotation();           // rotation is remembered per car
 
   /* already showing this robot's camera, and nothing went away:
      a Refresh should not blank the picture */
@@ -98,6 +99,7 @@ function useAutomaticCamera() {
     cameraUrlFor(socketOpen() ? ws.url : $("wsUrl").value.trim());
 
   $("cameraUrl").value = url;
+  applyCameraRotation();           // rotation is remembered per car
   connectCamera(url, true);
 }
 
@@ -367,10 +369,8 @@ async function takePicture() {
 
   const canvas = document.createElement("canvas");
 
-  canvas.width = image.naturalWidth;
-  canvas.height = image.naturalHeight;
-
-  canvas.getContext("2d").drawImage(image, 0, 0);
+  sizeForRotation(canvas, image);
+  drawRotated(canvas.getContext("2d"), image, canvas.width, canvas.height);
 
   let data;
 
@@ -492,11 +492,10 @@ async function startRecording() {
   if (recording) return;               // a second click while waiting
 
   const canvas = document.createElement("canvas");
-  canvas.width = image.naturalWidth;
-  canvas.height = image.naturalHeight;
+  sizeForRotation(canvas, image);
 
   const context = canvas.getContext("2d");
-  context.drawImage(image, 0, 0);
+  drawRotated(context, image, canvas.width, canvas.height);
 
   /* the same block as Take Picture: no header, no pixels */
   try {
@@ -565,18 +564,9 @@ function drawRecordFrame(take) {
 
   if (cameraLive()) {
 
-    /* the camera changed size mid-recording: fit it, never crop */
-    const scale = Math.min(canvas.width / image.naturalWidth,
-                           canvas.height / image.naturalHeight);
-    const w = image.naturalWidth * scale;
-    const h = image.naturalHeight * scale;
-
-    if (w < canvas.width || h < canvas.height) {
-      context.fillStyle = "#000";
-      context.fillRect(0, 0, canvas.width, canvas.height);
-    }
-
-    context.drawImage(image, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
+    /* fitted, never cropped: the camera may change size or be
+       rotated mid-recording */
+    drawRotated(context, image, canvas.width, canvas.height);
     return;
   }
 
@@ -678,3 +668,80 @@ window.addEventListener("beforeunload", event => {
 });
 
 renderRecording();
+
+
+/* ==========================================================
+   ROTATION
+
+   For a camera mounted sideways or upside down (robot 14's is):
+   Rotate turns the picture 90 degrees a press. Remembered per car
+   (the camera's host) in this browser. The picture on screen is
+   turned with CSS; Take Picture and Record draw it turned too.
+========================================================== */
+
+const CAM_ROTATION_KEY = "cameraRotation:";
+
+function cameraHost() {
+  try {
+    return new URL($("cameraUrl").value).hostname || location.hostname;
+  } catch (error) {
+    return location.hostname;
+  }
+}
+
+function cameraRotation() {
+  const deg = Number(localStorage.getItem(CAM_ROTATION_KEY + cameraHost()));
+  return [0, 90, 180, 270].includes(deg) ? deg : 0;
+}
+
+/* a quarter turn swaps the box's width and height, so the picture is
+   laid out in the swapped box and turned into place */
+function applyCameraRotation() {
+  const image = $("cameraImage");
+  const box = $("cameraBox");
+  const deg = cameraRotation();
+  const quarter = deg === 90 || deg === 270;
+  image.style.position = quarter ? "absolute" : "";
+  image.style.left = image.style.top = quarter ? "50%" : "";
+  image.style.width = quarter ? box.clientHeight + "px" : "";
+  image.style.height = quarter ? box.clientWidth + "px" : "";
+  image.style.transform = quarter ? `translate(-50%, -50%) rotate(${deg}deg)`
+    : deg ? `rotate(${deg}deg)` : "";
+  $("cameraRotateBtn").textContent = deg ? `Rotate (${deg}°)` : "Rotate";
+}
+
+/* canvas size for a capture: width and height swap on a quarter turn */
+function sizeForRotation(canvas, image) {
+  const quarter = cameraRotation() % 180 !== 0;
+  canvas.width = quarter ? image.naturalHeight : image.naturalWidth;
+  canvas.height = quarter ? image.naturalWidth : image.naturalHeight;
+}
+
+/* the frame, turned and fitted (never cropped) into w x h */
+function drawRotated(context, image, w, h) {
+  const deg = cameraRotation();
+  const quarter = deg % 180 !== 0;
+  const iw = quarter ? image.naturalHeight : image.naturalWidth;
+  const ih = quarter ? image.naturalWidth : image.naturalHeight;
+  const scale = Math.min(w / iw, h / ih);
+  context.save();
+  context.fillStyle = "#000";
+  context.fillRect(0, 0, w, h);
+  context.translate(w / 2, h / 2);
+  context.rotate(deg * Math.PI / 180);
+  const dw = image.naturalWidth * scale;
+  const dh = image.naturalHeight * scale;
+  context.drawImage(image, -dw / 2, -dh / 2, dw, dh);
+  context.restore();
+}
+
+$("cameraRotateBtn").onclick = () => {
+  localStorage.setItem(CAM_ROTATION_KEY + cameraHost(), String((cameraRotation() + 90) % 360));
+  applyCameraRotation();
+};
+
+/* the box changes size when the picture moves between the Overview,
+   the Drive tab and full screen, and when the window resizes */
+new ResizeObserver(applyCameraRotation).observe($("cameraBox"));
+$("cameraUrl").addEventListener("change", applyCameraRotation);
+applyCameraRotation();

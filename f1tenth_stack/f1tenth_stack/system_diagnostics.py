@@ -200,6 +200,103 @@ ESTOP_HZ = 50.0
 ESTOP_LOCK_TOPIC = "/emergency_stop"   # std_msgs/Bool, a `locks:` entry in mux.yaml
 
 
+# ---------- driving out of an automatic stop (hold L2) ----------
+#
+# The obstacle stop and a lost controller trip the e-stop by themselves, mostly
+# while students test autonomous code. Holding L2 lifts the lock so the car can
+# be driven out - any direction, any input - at up to OVERRIDE_MAX_SPEED. Once
+# L2 and the deadmen (L1, R1) are all let go, the car has come to a stop and the
+# e-stop ends, as if "Allow driving again" had been pressed; the obstacle stop
+# stays on. A stop someone pressed on the page is never lifted this way.
+#
+# L2 counts only once it has been seen let go after the stop: holding it while
+# driving in does nothing, and a controller that reconnects with L2 down has to
+# let go first. Two sources: the controller's L2 on /joy, and the page's (Steam
+# Deck, or a pad on the laptop), which the page sends as true/false on
+# ESTOP_OVERRIDE_TOPIC ten times a second while an automatic stop is on; a page
+# that goes quiet counts as unknown, not held.
+#
+# While an automatic stop is on, the controller's top speed (joy_teleop's scale)
+# is held at OVERRIDE_MAX_SPEED, so a full stick with L2 held is 0.8 m/s; the
+# saved top speed comes back on release. As a backstop, anything faster on
+# /ackermann_cmd (what the mux passes on) locks it again until L2 is let go and
+# pressed again, so a student node still publishing 2 m/s on /drive cannot use
+# the gap.
+
+AUTO_STOPS = ("obstacle", "controller")     # the kinds L2 may lift; not "manual"
+OVERRIDE_MAX_SPEED = 0.8                     # m/s, either direction
+ESTOP_OVERRIDE_TOPIC = "/estop_override"     # std_msgs/Bool, the page's L2
+OVERRIDE_PAGE_FRESH_S = 1.0                  # the page sends at 10 Hz; Wi-Fi has 0.3 s gaps
+JOY_L2 = 6                                   # L2 on the cars' DS4 (hid-generic)
+JOY_LOST_S = 0.5                             # joy repeats at 20 Hz: this long silent = gone
+
+
+def override_step(kind, sources, ready):
+    """
+    Take one look at L2; True while the stop's lock may lift.
+
+    sources: {name: True held, False let go, None unknown}. ready: {name:
+    let go since the stop}, updated in place.
+    """
+    for name, held in sources.items():
+        if held is None:
+            ready[name] = False         # no controller / quiet page: must let go once seen
+        elif not held:
+            ready[name] = True
+    return kind in AUTO_STOPS and any(held and ready.get(name) for name, held in sources.items())
+
+
+def override_phase(was_on, l2_on, deadman, holder=False):
+    """
+    Decide what the e-stop does next: "on", "lock", "release" or "off".
+
+    "on" while L2 lifts the lock, and on after L2 is let go for as long as a
+    deadman (L1/R1) is still held, so the car is driven to a stop at the
+    capped speed. holder: what the source that lifted it says now (True
+    held, False let go, None quiet). "release" only once it really says let
+    go and no deadman is held; a source gone quiet (Wi-Fi, page closed,
+    controller off) only locks it again ("lock"), never ends the stop.
+    """
+    if l2_on or (was_on and deadman):
+        return "on"
+    if not was_on:
+        return "off"
+    return "lock" if holder is None else "release"
+
+
+def needs_teleop_zero(override_on, buttons):
+    """
+    Return True when the controller's L2 alone is held during an override.
+
+    joy_teleop's zero-speed command only goes out while no button at all is
+    held (its "default"), so letting go of L1 with L2 still down sent no
+    zero and the car coasted (1.05 s to stop against 0.43 s, measured on
+    robot 14). This node sends that zero instead.
+    """
+    if not override_on or buttons is None or len(buttons) <= JOY_L2:
+        return False
+    deadman = any(i < len(buttons) and buttons[i] == 1 for i in JOY_DEADMEN)
+    return buttons[JOY_L2] == 1 and not deadman
+
+
+def controller_lost_verdict(was_present, present, speed, cmd_age, frame, estop_on):
+    """
+    Say why to stop, or return "".
+
+    The controller (and with it R1, the autonomous deadman) vanished while
+    something drives through /drive. Driving by hand needs no help - /teleop
+    going quiet already stops the car.
+    """
+    if estop_on or not was_present or present:
+        return ""
+    if frame in (DASHBOARD_MANUAL_FRAME, DRIVE_WATCHDOG_FRAME):
+        return ""
+    if cmd_age > DRIVE_QUIET_S or abs(speed) < OBSTACLE_MIN_SPEED:
+        return ""
+    return (f"controller lost: it disconnected while autonomous code drove at "
+            f"{speed:.2f} m/s, and with it R1 (the autonomous deadman)")
+
+
 def parse_pgrep(out, own_pid):
     """Return the PIDs in `pgrep -f` output, never our own (pgrep -f can match it)."""
     pids = []
@@ -642,6 +739,15 @@ class SystemDiagnostics(Node):
         self.estop_pids = []
         self.estop_locked = False
         self.estop_note = ""
+        self.estop_kind = ""            # "manual", or an AUTO_STOPS kind
+        self.override_on = False        # L2 is lifting the lock right now
+        self.override_ready = {}
+        self.override_note = ""
+        self.override_by = []           # the L2 source(s) that lifted the lock
+        self.page_l2 = None
+        self.page_l2_at = 0.0
+        self.pad_present = False        # /joy fresh, for noticing it vanish
+        self.speed_before_stop = None   # joy_teleop's top speed when an automatic stop tripped
         estop_group = MutuallyExclusiveCallbackGroup()
         self.motor_pub = self.create_publisher(Float64, "/commands/motor/speed", 10)
         self.lock_pub = self.create_publisher(Bool, ESTOP_LOCK_TOPIC, 10)
@@ -650,12 +756,17 @@ class SystemDiagnostics(Node):
         self.create_service(Trigger, "~/emergency_release", self.emergency_release,
                             callback_group=estop_group)
         self.create_timer(1.0 / ESTOP_HZ, self.estop_hold, callback_group=estop_group)
+        self.create_subscription(Bool, ESTOP_OVERRIDE_TOPIC, self.on_page_l2, 10,
+                                 callback_group=estop_group)
+        self.create_subscription(AckermannDriveStamped, "/ackermann_cmd", self.on_mux_out, 10,
+                                 callback_group=estop_group)
 
         # Disconnecting the controller. Needs the deadman state, so watch /joy;
         # bluetoothctl can take seconds, so its own group.
         self.joy_buttons = None
         self.joy_at = 0.0
         self.create_subscription(Joy, "/joy", self.on_joy, 10)
+        self.teleop_pub = self.create_publisher(AckermannDriveStamped, "/teleop", 10)
         self.create_service(Trigger, "~/controller_disconnect", self.controller_disconnect,
                             callback_group=MutuallyExclusiveCallbackGroup())
 
@@ -746,6 +857,11 @@ class SystemDiagnostics(Node):
     def on_joy(self, msg):
         self.joy_buttons = list(msg.buttons)
         self.joy_at = time.time()
+        if needs_teleop_zero(self.override_on, self.joy_buttons):
+            zero = AckermannDriveStamped()
+            zero.header.stamp = self.get_clock().now().to_msg()
+            zero.header.frame_id = "estop_override_zero"
+            self.teleop_pub.publish(zero)
 
     def controller_disconnect(self, _request, response):
         """
@@ -861,17 +977,23 @@ class SystemDiagnostics(Node):
 
     def emergency_stop(self, _request, response):
         """Stop the car whoever is driving it, and keep it stopped."""
-        response.success = self.engage_estop()
+        response.success = self.engage_estop(kind="manual")
         response.message = self.estop_note
         return response
 
-    def engage_estop(self, why=""):
+    def engage_estop(self, why="", kind="manual"):
         """
         Lock the mux (or, without the lock, freeze the drive chain).
 
         Then hold the motor at 0. why: what tripped it, when it was not
-        someone pressing the button. True if every input is cut off.
+        someone pressing the button; kind: "manual" or an AUTO_STOPS kind (a
+        press on the page always wins, so L2 cannot lift it). True if every
+        input is cut off.
         """
+        self.estop_kind = kind
+        self.override_on = False
+        self.override_ready = {}
+        self.override_note = ""
         if self.lock_pub.get_subscription_count() > 0:
             self.estop_locked = True
             self.estop_active = True
@@ -926,6 +1048,12 @@ class SystemDiagnostics(Node):
             response.message = "someone is holding L1/R1 - let go first"
             self.get_logger().warn(f"emergency stop release refused: {response.message}")
             return response
+        msg = self.release_estop()
+        response.success, response.message = True, msg
+        return response
+
+    def release_estop(self):
+        """Unlock the mux (or resume the frozen node); return what was done."""
         if self.estop_locked:
             self.lock_pub.publish(Bool(data=False))
         resumed, gone = [], []
@@ -939,6 +1067,12 @@ class SystemDiagnostics(Node):
         self.estop_since = None
         self.estop_pids = []
         self.estop_note = ""
+        was_automatic = self.estop_kind in AUTO_STOPS
+        self.estop_kind = ""
+        self.override_on = False
+        self.override_note = ""
+        if was_automatic:
+            self.controller_speed_sync()    # the controller's own top speed again
         if self.estop_locked:
             msg = "released; mux unlocked"
             if resumed:
@@ -949,17 +1083,91 @@ class SystemDiagnostics(Node):
         if gone:
             msg += f" (gone: {', '.join(map(str, gone))} - restart bringup)"
         self.get_logger().warn(f"emergency stop {msg}")
-        response.success, response.message = True, msg
-        return response
+        return msg
 
     def estop_hold(self):
-        if self.estop_active:
-            m = Float64()
-            m.data = 0.0
-            self.motor_pub.publish(m)
-            if self.estop_locked:
-                # every tick, so a mux that restarts mid-stop is locked again
-                self.lock_pub.publish(Bool(data=True))
+        if not self.estop_active:
+            return
+        if self.estop_locked:
+            if self.override_check() == "release":
+                self.get_logger().warn("emergency stop: L2 and the deadmen let go, "
+                                       "ending the stop")
+                self.release_estop()
+                self.publish_estop_now()
+                return
+            if self.override_on:
+                # L2 held: the lock is lifted and the motor is left to the driver
+                self.lock_pub.publish(Bool(data=False))
+                return
+        m = Float64()
+        m.data = 0.0
+        self.motor_pub.publish(m)
+        if self.estop_locked:
+            # every tick, so a mux that restarts mid-stop is locked again
+            self.lock_pub.publish(Bool(data=True))
+
+    def l2_sources(self):
+        """Read L2 per source: True held, False let go, None unknown."""
+        b = self.joy_buttons
+        pad = None
+        if b is not None and time.time() - self.joy_at <= JOY_LOST_S and len(b) > JOY_L2:
+            pad = b[JOY_L2] == 1
+        page = None
+        if time.monotonic() - self.page_l2_at <= OVERRIDE_PAGE_FRESH_S:
+            page = self.page_l2
+        return {"controller": pad, "page": page}
+
+    def override_check(self):
+        """Look at L2 and the deadmen; return override_phase()'s answer."""
+        sources = self.l2_sources()
+        l2_on = override_step(self.estop_kind, sources, self.override_ready)
+        if l2_on:
+            self.override_by = [n for n, held in sources.items() if held]
+        holder = [sources[n] for n in self.override_by] or [False]
+        state = True if True in holder else False if False in holder else None
+        phase = override_phase(self.override_on, l2_on,
+                               deadman_held(self.joy_buttons, time.time() - self.joy_at), state)
+        on = phase == "on"
+        if on and not self.override_on:
+            who = ", ".join(self.override_by) or "nobody"
+            self.override_note = f"L2 held ({who}): driving allowed up to {OVERRIDE_MAX_SPEED} m/s"
+            self.get_logger().warn("emergency stop: " + self.override_note)
+        if phase == "lock":
+            self.override_ready = {}
+            self.override_note = ("locked again: lost the L2 signal "
+                                  f"({', '.join(self.override_by)}) - press L2 again")
+            self.get_logger().warn("emergency stop: " + self.override_note)
+        self.override_on = on
+        return phase
+
+    def publish_estop_now(self):
+        """Tell every dashboard now, not at the next 1 Hz tick."""
+        msg = DiagnosticArray()
+        msg.header.stamp = self.get_clock().now().to_msg()
+        msg.status = [self.estop_status(), self.obstacle_status()]
+        self.pub.publish(msg)
+
+    def on_page_l2(self, msg):
+        self.page_l2 = bool(msg.data)
+        self.page_l2_at = time.monotonic()
+
+    def on_mux_out(self, msg):
+        """
+        Lock again if the mux passes on more than OVERRIDE_MAX_SPEED.
+
+        Only while L2 has the lock lifted; it stays locked until L2 is let go
+        and pressed again.
+        """
+        if not self.override_on or abs(msg.drive.speed) <= OVERRIDE_MAX_SPEED + 1e-3:
+            return
+        self.override_on = False
+        self.override_ready = {}
+        self.override_note = (f"locked again: {msg.drive.speed:.2f} m/s is over the "
+                              f"{OVERRIDE_MAX_SPEED} m/s allowed with L2 - "
+                              "let go of L2 and press it again")
+        self.lock_pub.publish(Bool(data=True))
+        self.motor_pub.publish(Float64(data=0.0))
+        self.get_logger().warn("emergency stop: " + self.override_note)
 
     # ---------- drive watchdog ----------
 
@@ -1046,7 +1254,7 @@ class SystemDiagnostics(Node):
             self.teleop_scale = float(value.integer_value)
         else:
             self.teleop_scale = None
-        target = controller_scale_for(self.controller_want, self.teleop_scale)
+        target = controller_scale_for(self.controller_target(), self.teleop_scale)
         if target is None or not self.teleop_live:
             return
         request = SetParameters.Request(parameters=[Parameter(
@@ -1066,6 +1274,25 @@ class SystemDiagnostics(Node):
             self.get_logger().info(f"controller speed: joy_teleop now {abs(target):.2f} m/s")
         else:
             self.get_logger().warn(f"controller speed: joy_teleop refused ({result.reason})")
+
+    def speed_after_stop(self):
+        """Return the controller's top speed once the stop ends, as text."""
+        want = self.controller_want if self.controller_want is not None \
+            else self.speed_before_stop
+        return "unknown" if want is None else f"{want:.1f}"
+
+    def controller_target(self):
+        """
+        Return the top speed joy_teleop should have now.
+
+        The saved one, but no more than OVERRIDE_MAX_SPEED while an automatic
+        stop is on, so a full stick with L2 held is 0.8 m/s, not 5.
+        """
+        want = self.controller_want if self.controller_want is not None \
+            else self.speed_before_stop
+        if self.estop_active and self.estop_kind in AUTO_STOPS:
+            return min(want or OVERRIDE_MAX_SPEED, OVERRIDE_MAX_SPEED)
+        return want
 
     def controller_speed_status(self):
         lo, hi = CONTROLLER_SPEEDS
@@ -1106,7 +1333,14 @@ class SystemDiagnostics(Node):
         if not why:
             return
         self.obstacle_tripped = (time.time(), why)
-        self.engage_estop(why)
+        self.auto_stop(why, "obstacle")
+
+    def auto_stop(self, why, kind):
+        """Trip the e-stop for the obstacle stop or a lost controller."""
+        if self.controller_want is None and self.teleop_scale is not None:
+            self.speed_before_stop = abs(self.teleop_scale)
+        self.engage_estop(why, kind)
+        self.controller_speed_sync()    # cap the controller at OVERRIDE_MAX_SPEED now
         # when the stop is released, the mux's last command should be a zero
         self.drive_moving = False
         self.drive_zeros_left = AUTO_STOP_ZEROS
@@ -1115,11 +1349,7 @@ class SystemDiagnostics(Node):
         pids = cli_pids(self.drive_publishers())
         if pids:
             threading.Thread(target=stop_cli, args=(pids,), daemon=True).start()
-        # every dashboard should know now, not at the next 1 Hz tick
-        msg = DiagnosticArray()
-        msg.header.stamp = self.get_clock().now().to_msg()
-        msg.status = [self.estop_status(), self.obstacle_status()]
-        self.pub.publish(msg)
+        self.publish_estop_now()
 
     def joy_l1_held(self):
         """L1 alone: the mux then follows the controller, not /drive."""
@@ -1150,6 +1380,13 @@ class SystemDiagnostics(Node):
 
     def drive_watchdog(self):
         self.obstacle_check()           # a LiDAR that stopped sending
+        present = self.joy_buttons is not None and time.time() - self.joy_at <= JOY_LOST_S
+        why = controller_lost_verdict(self.pad_present, present, self.drive_speed,
+                                      time.monotonic() - self.drive_at, self.drive_frame,
+                                      self.estop_active)
+        self.pad_present = present
+        if why:
+            self.auto_stop(why, "controller")
         if self.drive_zeros_left:
             self.drive_zeros_left -= 1
         elif drive_went_quiet(self.drive_moving, self.drive_at, time.monotonic()):
@@ -1180,8 +1417,24 @@ class SystemDiagnostics(Node):
         if not self.estop_active:
             return status("system: E-stop", OK, "released", [("active", "no")])
         since = time.strftime("%H:%M:%S", time.localtime(self.estop_since))
-        return status("system: E-stop", ERROR, f"EMERGENCY STOP ACTIVE since {since}",
+        if self.estop_kind not in AUTO_STOPS:
+            override = "no: pressed on the page, release it there"
+        elif not self.estop_locked:
+            override = "no: this car's mux has no lock"
+        elif self.override_on:
+            override = "on"
+        else:
+            override = (f"hold L2 to drive out at up to {OVERRIDE_MAX_SPEED} m/s; "
+                        "let go of L2 and L1 to end the stop")
+        text = f"EMERGENCY STOP ACTIVE since {since}"
+        if self.override_on:
+            text += f" - L2 held, driving allowed up to {OVERRIDE_MAX_SPEED} m/s"
+        return status("system: E-stop", ERROR, text,
                       [("active", "yes"), ("since", since), ("action", self.estop_note),
+                       ("kind", self.estop_kind or "manual"), ("override", override),
+                       ("override note", self.override_note or "none"),
+                       ("override max m/s", f"{OVERRIDE_MAX_SPEED}"),
+                       ("controller m/s after", self.speed_after_stop()),
                        ("method", "mux lock" if self.estop_locked else "SIGSTOP"),
                        ("frozen pids", ", ".join(map(str, self.estop_pids)) or "none")])
 
@@ -1749,6 +2002,49 @@ def self_test():
     assert "right at the LiDAR" in obstacle_verdict(**go, ahead=0.0), "a hand beside it"
     assert "0.30 m ahead" in obstacle_verdict(**go, ahead=0.3)
     print("obstacle stop self-test passed")
+
+    # L2 lifts an automatic stop only once it has been seen let go after it
+    ready = {}
+    held = {"controller": True, "page": None}
+    assert not override_step("obstacle", held, ready), "held while driving in: no"
+    assert not override_step("obstacle", {"controller": False, "page": None}, ready)
+    assert override_step("obstacle", held, ready), "let go, then pressed: yes"
+    assert override_step("controller", held, ready), "a lost-controller stop too"
+    assert not override_step("manual", held, ready), "never a stop pressed on the page"
+    ready = {}
+    assert not override_step("obstacle", {"controller": None, "page": None}, ready)
+    assert not override_step("obstacle", {"controller": True, "page": None}, ready), \
+        "a controller that reconnects with L2 down must let go first"
+    ready = {}
+    override_step("obstacle", {"controller": None, "page": False}, ready)
+    assert override_step("obstacle", {"controller": None, "page": True}, ready), "the page's L2"
+    assert not override_step("obstacle", {"controller": None, "page": None}, ready), \
+        "a page gone quiet is not held"
+    assert override_phase(False, True, False) == "on"
+    assert override_phase(True, False, True) == "on", "L1 still held: drive to a stop at 0.8"
+    assert override_phase(True, False, False) == "release", "all let go: the stop ends"
+    assert override_phase(True, False, False, None) == "lock", \
+        "the L2 signal lost (Wi-Fi gap, page closed): lock again, never end the stop"
+    assert override_phase(True, False, True, None) == "on", "L1 still held: keep driving"
+    assert override_phase(False, False, True) == "off", "L1 alone never lifts it"
+    assert override_phase(False, False, False) == "off"
+    assert needs_teleop_zero(True, [0, 0, 0, 0, 0, 0, 1]), "L2 alone: send the zero"
+    assert not needs_teleop_zero(True, [0, 0, 0, 0, 1, 0, 1]), "L1 held: the driver drives"
+    assert not needs_teleop_zero(True, [0, 0, 0, 0, 0, 1, 1]), "R1 held: autonomous drives"
+    assert not needs_teleop_zero(False, [0, 0, 0, 0, 0, 0, 1]), "no override: leave it alone"
+    assert not needs_teleop_zero(True, [0, 0]) and not needs_teleop_zero(True, None)
+    print("e-stop override self-test passed")
+
+    auto = dict(speed=1.5, cmd_age=0.05, frame="base_link", estop_on=False)
+    assert "controller lost" in controller_lost_verdict(True, False, **auto)
+    assert "controller lost" in controller_lost_verdict(True, False, **{**auto, "speed": -1.0})
+    assert controller_lost_verdict(True, True, **auto) == "", "still there"
+    assert controller_lost_verdict(False, False, **auto) == "", "never had one: no R1 rule"
+    assert controller_lost_verdict(True, False, **{**auto, "frame": DASHBOARD_MANUAL_FRAME}) == ""
+    assert controller_lost_verdict(True, False, **{**auto, "cmd_age": 1.0}) == "", "not driving"
+    assert controller_lost_verdict(True, False, **{**auto, "speed": 0.0}) == ""
+    assert controller_lost_verdict(True, False, **{**auto, "estop_on": True}) == ""
+    print("controller lost self-test passed")
 
     assert controller_scale_for(2.0, 5.0) == 2.0
     assert controller_scale_for(2.0, -5.0) == -2.0, "an inverted stick stays inverted"
