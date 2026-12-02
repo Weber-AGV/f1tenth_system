@@ -272,6 +272,11 @@ function handleMessage(message) {
     onOdom(message.msg);
   }
 
+  else if (topicName === "/ackermann_cmd") {
+
+    onCarCommand(message.msg);
+  }
+
   else if (topicName === "/joy") {
 
     onJoy(message.msg);
@@ -481,10 +486,14 @@ function subscribeTopic(name, throttle) {
 
   const all = name === "/diagnostics";
 
+  /* /ackermann_cmd also feeds the drive readout (what the car is told,
+     whoever drives), so 10 a second rather than the table's 5 */
+  const rate = name === "/ackermann_cmd" ? Math.min(throttle, 100) : throttle;
+
   send({
     op: "subscribe",
     topic: name,
-    throttle_rate: all ? 0 : throttle,
+    throttle_rate: all ? 0 : rate,
     queue_length: all ? 10 : 1
   });
 }
