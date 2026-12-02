@@ -42,8 +42,8 @@ The top bar is on every tab.
 | Item | What it does |
 |---|---|
 | **Connection pill** | **CONNECTED** (green), **CONNECTING...**, or **DISCONNECTED** (red) |
-| **Robot list** | Pick a car by name, **F1-WSU-1** to **F1-WSU-12**. Picking one fills in its address and connects. **Other…** is for anything else |
-| **Address** | The car's rosbridge address, `ws://192.168.1.201:9090` to `ws://192.168.1.212:9090`. You can edit it, then press Enter or **Connect** |
+| **Robot list** | Pick a car by name, **F1-WSU-1** to **F1-WSU-14**. Picking one fills in its address and connects. **Other…** is for anything else |
+| **Address** | The car's rosbridge address, `ws://192.168.1.201:9090` to `ws://192.168.1.214:9090`. You can edit it, then press Enter or **Connect** |
 | **Refresh** | Reconnects and re-reads the list of ROS nodes and topics straight away (normally every 5 s) |
 | **Light / Dark** | The colour theme. Your choice is remembered in this browser; with none, the page follows your computer's setting |
 | **Emergency stop** | Stops the car for everyone. See [Emergency stop](../../README.md#emergency-stop) |
@@ -178,6 +178,8 @@ The live picture from the car's camera. **It connects on its own** whenever the 
 The camera stream comes from `camera_http.py` on the car, on port 8082. On a weak Wi-Fi link it drops frames rather than falling behind, so the picture is choppy but current.
 
 ## LiDAR
+
+The **LiDAR tab** shows this same card bigger, beside the sensor's health, settings and live readings: see the [LiDAR guide](lidar-tab.md).
 
 A top-down map of what the LiDAR sees. **The car is in the middle, facing up.** The line at the top describes the closest thing in words, for example *Close: something 0.79 m ahead.*
 

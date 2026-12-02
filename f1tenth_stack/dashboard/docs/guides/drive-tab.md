@@ -2,11 +2,11 @@
 
 How to drive a RoboRacer from the dashboard: what is on the screen, how to arm and drive, what stops the car, how to arrange the view, and how it works on a phone.
 
-This guide is for **people driving the car**. How the commands reach the motors, and where each piece lives in the code, is in the dashboard README, [Driving from the page](../../README.md#driving-from-the-page). The emergency stop has its own entry, [Emergency stop](../../README.md#emergency-stop). The other tabs have their own guides: [Overview](overview-tab.md) and [Advanced](advanced-tab.md).
+This guide is for **people driving the car**. How the commands reach the motors, and where each piece lives in the code, is in the dashboard README, [Driving from the page](../../README.md#driving-from-the-page). The emergency stop has its own entry, [Emergency stop](../../README.md#emergency-stop). The other tabs have their own guides: [Overview](overview-tab.md), [LiDAR](lidar-tab.md), [Controller](controller-tab.md) and [Advanced](advanced-tab.md).
 
-![The Drive tab, connected to F1-WSU-2, before arming](images/drive-tab/01-drive-tab.jpg)
+![The Drive tab on robot 14, before arming](images/drive-tab/01-drive-tab.jpg)
 
-*The screenshots in this guide are from the real dashboard with a simulated robot. The camera picture is a stand-in; on a car it is the car's own camera.*
+*The first three pictures, Full screen, the side rail and the Autonomous run panel are from a real car, robot 14, on 2026-11-30. The others are from the real dashboard with a simulated robot: their camera picture is a stand-in, and their top bar can look a little older.*
 
 ## Contents
 
@@ -56,7 +56,7 @@ Status on the left, actions on the right, Emergency stop last and set apart so i
 | **Camera · LiDAR · Controls** | Which panes show. Orange means on |
 | **Record** | Records the camera to a video file; press again to stop and save it (see [Recording the camera](#recording-the-camera)) |
 | **Settings** | Everything about how the view looks (see [Arranging the view](#arranging-the-view)) |
-| **Full screen** / **Exit** | Cover the whole screen, or come back. Leaving full screen disarms |
+| **Full screen** / **Exit** | Cover the whole screen, or come back. **F** does the same from the Overview or Drive tab (on the LiDAR tab it fills the screen with the LiDAR map). Leaving full screen disarms |
 | **⌃** | Hide the top bar for more picture. On a computer the essentials move to a [side rail](#hiding-the-top-bar-the-side-rail) |
 | **Emergency stop** | Stops the car for everyone (see [What stops the car](#what-stops-the-car)) |
 
@@ -136,7 +136,13 @@ The page stops and disarms by itself whenever it can no longer be sure you are i
 
 **Emergency stop** stops the car **for everyone**: this page, other dashboards, the physical controller and any autonomous code. On the robot it freezes the node that turns drive commands into motor commands, and holds the motor at zero.
 
-While it is on, the button turns dark red and reads **Emergency stop on**, a red alert stays in view, and nobody can arm. To release it, leave full screen and press **Allow driving again** on the red banner under the page's top bar. It asks first, and it is refused while someone holds a deadman on the controller.
+While it is on, the button turns dark red and reads **Emergency stop on**, and a large red banner covers the top of the driving view, in the Drive tab and in full screen. To release it, press **Allow driving again** in that banner (or on the red banner under the page's top bar). It asks first, and it is refused while someone holds a deadman on the controller. Nobody can arm while a stop pressed on a page is on.
+
+**Driving out of an automatic stop.** When the car stopped itself (the obstacle stop below, or the controller disconnecting while autonomous code drove), you don't need the page:
+
+- **Hold L2** on the controller (or the Steam Deck) and drive out, any direction, at up to **0.8 m/s**: with the controller, hold L1 too; on the Steam Deck the page stays armed, so just use the sticks. L2 only counts if you press it after the stop.
+- **Let go of L2 (and L1)** and the stop ends. The controller goes back to its full top speed only then, and the banner warns you; the Steam Deck stays capped until its sticks come back to centre once.
+- A stop someone pressed on a page can only be released on the page.
 
 The full story is in the README's [Emergency stop](../../README.md#emergency-stop).
 
@@ -218,7 +224,7 @@ On a computer, closing the Controls card (its **×**, or **Controls** in the top
 
 ### Hiding the top bar: the side rail
 
-![The top bar hidden: the side rail, driving with the keys](images/drive-tab/21-side-rail.jpg)
+![The top bar hidden: the side rail](images/drive-tab/21-side-rail.jpg)
 
 **⌃** in the top bar (or Settings → *Hide the top bar*) tucks the top and bottom bars away, so the picture gets the whole height. On a computer, on the Drive tab and in full screen, everything you need to drive moves into a narrow **side rail**. Top to bottom:
 
@@ -242,7 +248,7 @@ Press it again to stop: the video downloads straight away, named by when it star
 
 ## Autonomous run
 
-![An autonomous run from the page: 0.5 m/s, 6° left, 4 s left](images/drive-tab/24-autonomous-run.jpg)
+![The Autonomous run panel before a run: Full speed off, Speed 0.40 m/s](images/drive-tab/24-autonomous-run.jpg)
 
 The car can drive itself at a set speed and steering, with nothing held: what
 
@@ -253,11 +259,11 @@ ros2 topic pub /drive ackermann_msgs/msg/AckermannDriveStamped "{drive: {speed: 
 does on the car, but from the page.
 
 1. In the Controls card, switch **Hold to drive** to **Autonomous run**.
-2. **Full speed** (on by default) drives forward at your **Max speed**, the same top speed as full stick with L1 held. Turn it off to set **Speed** with the slider (forward or, below zero, reverse). Set **Steering** too. Both are limited by Max speed and Max steering, and both can be changed **while it runs**. Full speed is remembered in this browser.
+2. **Full speed** (off by default) drives forward at your **Max speed**, the same top speed as full stick with L1 held. With it off, **Speed** sets the run's speed with the slider (0.4 m/s to start; forward or, below zero, reverse). Set **Steering** too. Both are limited by Max speed and Max steering, and both can be changed **while it runs**. Full speed is remembered in this browser.
 3. Pick **Run for**: 5 s, 10 s, 30 s, 1 min, or until stopped.
 4. Tick the safety box and press **Start autonomous run**, at the top of the panel. It arms by itself if the box is ticked. With a controller connected to the car, the button reads **Hold R1 on the controller to start** instead, and fills up over the half second of the hold.
 
-It starts gently, like the keys. The pad, the keys or a controller held still take over while they are held.
+It starts gently, like the keys. The pad and the keys still take over while they are held. The Steam Deck's sticks (or a controller plugged into your computer) do nothing during a run, so a stick bumped mid-run can't take over; **B** still stops it.
 
 **With a controller connected to the car, a run needs R1 held.** While the car's controller is connected, its teleop node sends zero speed with every controller message, and the car's command mux puts the controller ahead of `/drive`, so the car only takes a run's commands while R1 (the autonomous deadman) is held. The panel shows this: **Hold R1 to run** is switched on and cannot be turned off while the controller is connected, and says why. Unplug or turn off the controller and the switch is yours again. A run started with nothing held ends, with that reason, if a controller connects during it.
 
@@ -297,7 +303,7 @@ The car watches its LiDAR straight ahead whenever something drives it forward th
 
 - **How far it needs:** the **Keep clear** margin (0.3 m by default), plus 0.15 s of travel before the stop takes hold, plus braking at 4 m/s². That's 0.58 m at 1 m/s, 1.1 m at 2 m/s and 1.9 m at 3 m/s.
 - **The stop zone** is drawn on the LiDAR views in the Autonomous run mode, at the run's speed: orange, or **red when something is already in it**.
-- **When it trips**, the banner reads **Obstacle stop** and says what it saw, for example *something 0.62 m ahead at 2.00 m/s*. The run ends, and a `ros2 topic pub` on the car is stopped too. Clear the way, let go of L1 and R1, and press **Allow driving again**.
+- **When it trips**, the banner reads **Obstacle stop** and says what it saw, for example *something 0.62 m ahead at 2.00 m/s*. The run ends, and a `ros2 topic pub` on the car is stopped too. Hold **L2** to drive out at 0.8 m/s (see [Emergency stop](#emergency-stop)), or clear the way, let go of L1 and R1, and press **Allow driving again**.
 - **No LiDAR, no driving:** if the scan stops coming for half a second while the car is driving forward, that trips it too, because the car can no longer see ahead.
 - **It does not watch** driving by hand: the controller (L1) and the page's **Hold to drive** are yours to steer. It doesn't watch reverse either, because the LiDAR can't see behind the car.
 - The **Obstacle stop** switch and **Keep clear** are settings on the car, shared by every dashboard. They are back to on and 0.3 m when the car's stack restarts. With an older `system_diagnostics.py` on the car, the switch is greyed out. Every kill switch below still works while R1 is held, and after one, R1 must be let go before a new hold can start it.

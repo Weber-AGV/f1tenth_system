@@ -340,7 +340,7 @@ let tableKey = "";              // rebuild the table only when the
    address box beside the dropdown also takes any other one.
 ========================================================== */
 
-const ROBOTS = Array.from({ length: 12 }, (_, i) => ({
+const ROBOTS = Array.from({ length: 14 }, (_, i) => ({
   name: `F1-WSU-${i + 1}`,
   url: `ws://192.168.1.${201 + i}:9090`
 }));

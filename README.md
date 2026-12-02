@@ -2,14 +2,16 @@
 
 Drivers onboard f1tenth race cars. This branch is under development for migration to ROS2. See the [documentation of F1TENTH](https://f1tenth.readthedocs.io/en/foxy_test/getting_started/firmware/index.html) on how to get started.
 
+Running this on a car outside Weber State, or with different parts: [RUNNING_ON_OTHER_CARS.md](RUNNING_ON_OTHER_CARS.md) (the hardware we use, what the car needs, and what is specific to Weber State).
+
 ## Cloning submodules
 If you clone this repository, make sure to clone the submodules as well. You can do this by running:
 
 ```bash
-git submodule update --init --recursive --remote
+git submodule update --init --recursive
 ```
 
-This will ensure you have all the submodules cloned and updated to the configured branches.
+This checks out each submodule at the commit this repo pins, which is the version tested with it. (`--remote` would move each one to the newest commit on its branch instead, including changes nobody has tested here.)
 
 ## Deadman's switch
 On Logitech F-710 joysticks, the LB button is the deadman's switch for teleop, and the RB button is the deadman's switch for navigation. You can also remap buttons. See how on the readthedocs documentation.

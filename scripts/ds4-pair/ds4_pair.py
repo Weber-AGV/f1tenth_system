@@ -90,9 +90,9 @@ def stored_key(car, pad):
 
 def pair(pad):
     """Pair over Bluetooth once so BlueZ saves a key for the pad."""
-    input('This car has no key for the pad yet. Unplug it, hold Share + PS until\n'
+    input('\nThis car has no key for the pad yet. Unplug it, hold Share + PS until\n'
           'the light double-blinks, then press Enter here.')
-    print('pairing (about 25 s)...')
+    print('\npairing (about 25 s)...')
     bt = subprocess.Popen(['bluetoothctl'], stdin=subprocess.PIPE,
                           stdout=subprocess.DEVNULL, text=True)
     assert bt.stdin
@@ -103,7 +103,7 @@ def pair(pad):
         bt.stdin.flush()
         time.sleep(wait)
     bt.wait(timeout=10)
-    input('Plug the pad back into this car\'s USB, then press Enter.')
+    input('\nPlug the pad back into this car\'s USB, then press Enter.')
 
 
 def self_test():
@@ -148,7 +148,7 @@ def main():
     now = read_addrs(dev)[1]
     if now != car:
         sys.exit(f'the pad still calls {now}: this pad may not accept the change')
-    print('done: unplug the pad and press PS. The light should go solid.')
+    print('\ndone: unplug the pad and press PS. The light should go solid.')
 
 
 if __name__ == '__main__':

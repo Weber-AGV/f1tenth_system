@@ -47,6 +47,38 @@ function escapeHtml(value) {
     .replaceAll('"', "&quot;");
 }
 
+/* The page's own yes/no box, in place of confirm(): that one cannot be
+   styled, reads "192.168.1.206 says", and looks different on every
+   browser. Resolves true for OK, false for Cancel, Esc or a tap outside.
+   In full screen it moves into the full-screen element, or it would open
+   behind it. */
+function askConfirm(title, text, okLabel = "OK") {
+  const dialog = $("askDialog");
+  const host = document.fullscreenElement || document.body;
+  if (dialog.parentElement !== host) host.appendChild(dialog);
+  $("askTitle").textContent = title;
+  $("askText").textContent = text;
+  $("askOk").textContent = okLabel;
+  return new Promise(resolve => {
+    const done = answer => {
+      dialog.onclose = null;
+      if (dialog.open) dialog.close();
+      resolve(answer);
+    };
+    $("askOk").onclick = () => done(true);
+    $("askCancel").onclick = () => done(false);
+    dialog.onclose = () => done(false);                  // Esc
+    dialog.onclick = e => {                              // a tap on the backdrop, not the box
+      const r = dialog.getBoundingClientRect();
+      const outside = e.clientX < r.left || e.clientX > r.right ||
+        e.clientY < r.top || e.clientY > r.bottom;
+      if (e.target === dialog && outside) done(false);
+    };
+    dialog.showModal();
+    $("askOk").focus();
+  });
+}
+
 function send(object) {
   if (ws && ws.readyState === WebSocket.OPEN) {
     ws.send(JSON.stringify(object));

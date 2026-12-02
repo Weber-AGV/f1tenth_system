@@ -3460,3 +3460,77 @@ html.big-controls .big-scroll-thumb {
   touch-action: none;
   cursor: grab;
 }
+
+/* ==========================================================
+   EMERGENCY STOP OVER THE PICTURE (estop.js renderCockpitEstop)
+   Big enough that nobody drives on without noticing; under the
+   Settings panel (7). While L2 drives out of an automatic stop it
+   shrinks to one strip so the picture stays clear.
+========================================================== */
+
+.cockpit-estop {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  width: min(560px, calc(100% - 28px));
+  padding: 14px 18px;
+  border: 2px solid #fff;
+  border-radius: 14px;
+  background: var(--failed);
+  color: #fff;
+  text-align: center;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .55);
+}
+
+.cockpit-estop[hidden] {
+  display: none;
+}
+
+.cockpit-estop-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 22px;
+  font-weight: 900;
+  letter-spacing: .02em;
+}
+
+.cockpit-estop-title svg {
+  width: 1.1em;
+  height: 1.1em;
+  flex: none;
+}
+
+.cockpit-estop-text {
+  font-size: 14.5px;
+  line-height: 1.4;
+}
+
+.cockpit-estop .estop-release {
+  min-height: 44px;
+  padding: 10px 20px;
+  font-size: 16px;
+}
+
+.cockpit-estop.driving {
+  top: 8px;
+  gap: 2px;
+  width: auto;
+  max-width: calc(100% - 28px);
+  padding: 6px 14px;
+  border-width: 1px;
+  background: rgba(180, 35, 24, .88);
+}
+
+.cockpit-estop.driving .cockpit-estop-title {
+  font-size: 15px;
+}
+
+.cockpit-estop.driving .cockpit-estop-text {
+  font-size: 12.5px;
+}

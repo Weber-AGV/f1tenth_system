@@ -128,7 +128,7 @@ function renderLidarTab() {
   button.type = "button";
   button.className = "select-toggle lidar-full-btn";
   button.setAttribute("aria-pressed", "false");
-  button.title = "Fill the screen with the LiDAR map";
+  button.title = "Fill the screen with the LiDAR map (F)";
   button.innerHTML = '<i data-icon="maximize"></i> <span>Full screen</span>';
   toolbar.appendChild(button);
 
@@ -159,6 +159,15 @@ function renderLidarTab() {
     if (!document.fullscreenElement && card.classList.contains("lidar-full")) {
       setFull(false);
     }
+  });
+
+  /* F on the LiDAR tab: full screen on / off (cockpit.js has F for
+     the Overview and Drive tabs) */
+  document.addEventListener("keydown", event => {
+    if (!plainKey(event, "f") || pickStart !== null) return;
+    if ($("panelLidar").hidden && !card.classList.contains("lidar-full")) return;
+    event.preventDefault();
+    setFull(!card.classList.contains("lidar-full"));
   });
 
   /* ...and where full screen was refused, Esc still leaves ours */
