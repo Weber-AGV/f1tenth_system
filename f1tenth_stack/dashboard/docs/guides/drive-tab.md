@@ -73,7 +73,7 @@ The robot's computer on the left (CPU, GPU, RAM and temperatures, coloured by ho
 ![The speedometer and steering readout while driving](images/drive-tab/05-speed-readout.jpg)
 
 - **The speedometer** is an arc of LED segments showing the car's measured speed (from `/odom`), or your command until the car reports one, with a bright tip at its end. The **white marker** is what you are commanding, and it hides when the command is zero. The scale ends at your max-speed limit, so a full arc means "at the limit". The segments run from green to red along the arc, the red ticks mark the top of the range, and the glow and the number turn hot near the limit. In reverse the arc is blue.
-- **Command**: the speed being sent. **Measured**: what the car reports.
+- **Command** and **Steering**: what the car is being told. While this page drives it is this page's own command; otherwise it is what the car's command mux passes on (`/ackermann_cmd`), so it also follows the physical controller and autonomous code, about 0.1 to 0.2 s behind. **Measured**: what the car reports.
 - **Steering**: the angle being sent, with a marker that slides left and right.
 
 At its right end:

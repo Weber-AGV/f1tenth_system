@@ -559,6 +559,19 @@ function renderDriveControls() {
   }
 }
 
+/* What the mux actually passes on to the car (/ackermann_cmd), whoever
+   is driving: the controller's commands go Bluetooth -> car and never
+   pass through this page, so without this COMMAND and STEERING sat at 0
+   while someone drove with the controller. Display only. */
+let carCommand = null;
+const CAR_COMMAND_FRESH_MS = 500;
+
+function onCarCommand(msg) {
+  const drive = (msg && msg.drive) || {};
+  carCommand = { speed: Number(drive.speed) || 0, steer: Number(drive.steering_angle) || 0,
+                 at: performance.now() };
+}
+
 function renderDriveReadout(active) {
 
   const state = $("driveState");
@@ -572,16 +585,22 @@ function renderDriveReadout(active) {
 
   $("drivePad").classList.toggle("held", padHeld && driveArmed);
 
-  $("cmdSpeed").textContent = speedText(cmdSpeed);
-  $("cmdSteer").textContent =
-    Math.round(cmdSteer * 180 / Math.PI) + "°" +
-    (cmdSteer > 0.01 ? " left" : cmdSteer < -0.01 ? " right" : "");
+  /* this page's own command while it drives; otherwise the car's */
+  const car = !active && carCommand && performance.now() - carCommand.at < CAR_COMMAND_FRESH_MS;
+  const speed = car ? carCommand.speed : cmdSpeed;
+  const steer = car ? carCommand.steer : cmdSteer;
 
-  /* left is positive, and left is drawn on the left */
+  $("cmdSpeed").textContent = speedText(speed);
+  $("cmdSteer").textContent =
+    Math.round(steer * 180 / Math.PI) + "°" +
+    (steer > 0.01 ? " left" : steer < -0.01 ? " right" : "");
+
+  /* left is positive, and left is drawn on the left; a steering angle
+     past the slider's range (the controller's 0.34 rad) stays on the bar */
   const full = parseFloat($("maxSteer").max);
 
   $("steerMark").style.left =
-    (50 - (cmdSteer / full) * 50) + "%";
+    Math.max(0, Math.min(100, 50 - (steer / full) * 50)) + "%";
 }
 
 /* ---------- vitals: what to watch while driving ---------- */
